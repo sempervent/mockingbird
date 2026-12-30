@@ -57,6 +57,9 @@ def build_parser() -> argparse.ArgumentParser:
     simulate = sub.add_parser("simulate", help="Run one mock wake-to-idle conversation")
     simulate.add_argument("--file", type=Path, help="Optional WAV fixture")
 
+    intend = sub.add_parser("intend", help="Run a text intent through the household pipeline")
+    intend.add_argument("text", help="Spoken or typed request")
+
     wakeword = sub.add_parser("wakeword", help="Local wake-word diagnostics and offline evaluation")
     wake_sub = wakeword.add_subparsers(dest="wakeword_command", required=True)
     wake_sub.add_parser("doctor", help="Check local wake-word provider readiness")
@@ -143,6 +146,8 @@ async def _dispatch(args: argparse.Namespace, settings: Any) -> int:
         return await cmd_benchmark(settings, iterations=args.iterations)
     if command == "simulate":
         return await cmd_simulate(settings, wav_path=args.file)
+    if command == "intend":
+        return await cmd_intend(settings, args.text)
     if command == "wakeword":
         return await cmd_wakeword(args, settings)
     print(f"unknown command: {command}", file=sys.stderr)
@@ -345,6 +350,17 @@ async def cmd_simulate(settings: Any, wav_path: Path | None) -> int:
             )
         )
         return 0 if snap.state == "IDLE" else 1
+    finally:
+        await appliance.stop()
+
+
+async def cmd_intend(settings: Any, text: str) -> int:
+    appliance = Appliance(settings)
+    await appliance.start()
+    try:
+        result = await appliance.household.handle_text(text, source="cli")
+        print(json.dumps(result, indent=2, default=str))
+        return 0 if result.get("handled") else 1
     finally:
         await appliance.stop()
 

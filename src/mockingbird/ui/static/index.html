@@ -7,79 +7,54 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <main class="instrument" id="instrument" data-state="STARTING">
-    <header>
-      <p class="eyebrow">Gamehendge</p>
-      <h1>Mockingbird</h1>
-      <p class="clock" id="clock" aria-live="polite">--:--</p>
-      <p class="date" id="date"></p>
+  <main class="instrument" id="instrument" data-state="STARTING" data-view="HOME">
+    <header class="masthead">
+      <div>
+        <p class="eyebrow">Gamehendge</p>
+        <h1>Mockingbird</h1>
+      </div>
+      <div class="clock-block">
+        <p class="clock" id="clock" aria-live="polite">--:--</p>
+        <p class="date" id="date"></p>
+      </div>
+      <ul class="status-pills" id="status-pills">
+        <li id="wake">Wake detector disabled</li>
+        <li id="mute" hidden>Microphone muted</li>
+        <li id="quiet" hidden>Quiet mode</li>
+        <li id="services">Services starting</li>
+      </ul>
     </header>
     <nav class="views" aria-label="Display views">
-      <button type="button" data-view="primary" class="active">Instrument</button>
-      <button type="button" data-view="history">History</button>
-      <button type="button" data-view="operations">Operations</button>
-      <button type="button" data-view="errands">Errands</button>
-      <button type="button" data-view="notifications">Notifications</button>
-      <button type="button" data-view="audio">Audio</button>
-      <button type="button" data-view="diagnostics">Diagnostics</button>
+      <button type="button" data-view="HOME" class="active">Home</button>
+      <button type="button" data-view="WEATHER">Weather</button>
+      <button type="button" data-view="CALENDAR">Calendar</button>
+      <button type="button" data-view="SHOPPING">Shopping</button>
+      <button type="button" data-view="TASKS">Tasks</button>
+      <button type="button" data-view="CHORES">Chores</button>
+      <button type="button" data-view="REMINDERS">Reminders</button>
+      <button type="button" data-view="KNOWLEDGE">Knowledge</button>
+      <button type="button" data-view="NOTIFICATIONS">Notifications</button>
+      <button type="button" data-view="MEDIA">Media</button>
+      <button type="button" data-view="GAMEHENDGE">Gamehendge</button>
+      <button type="button" data-view="INBOX">Inbox</button>
+      <button type="button" data-view="SETTINGS">Settings</button>
+      <button type="button" data-view="DIAGNOSTICS">Diagnostics</button>
     </nav>
-    <section id="view-primary" class="view">
-      <section class="state-block" aria-live="polite">
-        <p class="label">State</p>
-        <p class="state" id="state">STARTING</p>
-        <p class="mute" id="mute" hidden>Microphone muted</p>
-        <p class="listen" id="listen" hidden>Listening</p>
-        <p class="wake" id="wake">Wake detector disabled</p>
-        <p class="demo" id="demo" hidden>Simulation mode — telemetry is labeled when unavailable</p>
-      </section>
-      <section class="meter" aria-label="Audio level">
-        <p class="label">Input level</p>
-        <div class="bar"><div class="fill" id="level"></div></div>
-      </section>
-      <section>
-        <p class="label">Heard</p>
-        <p class="transcript" id="transcript">Waiting.</p>
-      </section>
-      <section>
-        <p class="label">Spoken</p>
-        <p class="response" id="response">Idle.</p>
-      </section>
-      <section>
-        <p class="label">Providers</p>
-        <ul class="providers" id="providers"></ul>
-      </section>
+    <section id="view-HOME" class="view dashboard"></section>
+    <section id="view-detail" class="view" hidden>
+      <p class="label" id="detail-title">Detail</p>
+      <p id="detail-freshness" class="muted"></p>
+      <div id="detail-body" class="detail-body"></div>
     </section>
-    <section id="view-history" class="view" hidden>
-      <p class="label">Conversation history</p>
-      <p id="history-detail" class="muted">Loading.</p>
-      <ul id="history" class="stack"></ul>
-    </section>
-    <section id="view-operations" class="view" hidden>
-      <p class="label">Gamehendge operational status</p>
-      <p id="operations-detail" class="muted">Loading.</p>
-      <ul id="operations" class="stack"></ul>
-    </section>
-    <section id="view-errands" class="view" hidden>
-      <p class="label">Authorized errands</p>
-      <p id="errands-detail" class="muted">Loading.</p>
-      <ul id="errands" class="stack"></ul>
-    </section>
-    <section id="view-notifications" class="view" hidden>
-      <p class="label">Recent notifications</p>
-      <p id="notifications-detail" class="muted">Loading.</p>
-      <ul id="notifications" class="stack"></ul>
-    </section>
-    <section id="view-audio" class="view" hidden>
-      <p class="label">Audio device diagnostics</p>
-      <p id="audio-detail" class="muted">Loading.</p>
-      <ul id="audio" class="stack"></ul>
-    </section>
-    <section id="view-diagnostics" class="view" hidden>
-      <p class="label">Provider configuration diagnostics</p>
-      <p id="diagnostics-detail" class="muted">Secrets are never shown.</p>
-      <pre id="diagnostics" class="diagnostics"></pre>
+    <section class="voice-strip" aria-live="polite">
+      <p class="label">Voice</p>
+      <p class="state" id="state">STARTING</p>
+      <p class="listen" id="listen" hidden>Listening</p>
+      <p class="transcript" id="transcript">Waiting.</p>
+      <p class="response" id="response">Idle.</p>
     </section>
     <p class="fault" id="fault" hidden></p>
+    <p class="demo" id="demo" hidden>Demonstration mode — simulated data is labeled</p>
   </main>
   <script src="/static/app.js"></script>
 </body>

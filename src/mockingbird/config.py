@@ -280,6 +280,89 @@ class ButterConfig(BaseModel):
     timeout_seconds: float = 5.0
 
 
+class LocationConfig(BaseModel):
+    latitude: float | None = None
+    longitude: float | None = None
+    label: str | None = None
+
+
+class WeatherConfig(BaseModel):
+    enabled: bool = True
+    provider: str = "open-meteo"
+    timezone: str = "America/New_York"
+    default_location: str = "home"
+    cache_ttl_seconds: float = 900.0
+    timeout_seconds: float = 8.0
+    nws_user_agent: str = "Mockingbird/0.1 (household appliance)"
+    locations: dict[str, LocationConfig] = Field(
+        default_factory=lambda: {
+            "home": LocationConfig(label="home"),
+            "homestead": LocationConfig(label="homestead"),
+            "farm": LocationConfig(label="farm"),
+        }
+    )
+
+
+class PresentationConfig(BaseModel):
+    profile: str = "household"
+    return_home_seconds: float = 120.0
+    appearance: str = "night"
+    reduced_motion: bool = False
+    text_scale: float = 1.0
+    context_ttl_seconds: float = 300.0
+
+
+class TodoistConfig(BaseModel):
+    enabled: bool = False
+    token: str | None = None
+    token_file: str | None = None
+    timeout_seconds: float = 8.0
+    project_map: dict[str, str] = Field(default_factory=dict)
+
+
+class CalendarConfig(BaseModel):
+    provider: str = "local"
+    timezone: str = "America/New_York"
+    caldav_url: str | None = None
+    username: str | None = None
+    password_file: str | None = None
+    allow_writes: bool = False
+    timeout_seconds: float = 8.0
+
+
+class EmailConfig(BaseModel):
+    enabled: bool = False
+    provider: str = "gmail"
+    token_file: str | None = None
+    timeout_seconds: float = 8.0
+
+
+class SpotifyConfig(BaseModel):
+    enabled: bool = False
+    token_file: str | None = None
+    timeout_seconds: float = 8.0
+
+
+class YoutubeConfig(BaseModel):
+    enabled: bool = False
+    api_key_file: str | None = None
+    timeout_seconds: float = 8.0
+
+
+class HomeAssistantConfig(BaseModel):
+    enabled: bool = False
+    base_url: str | None = None
+    token_file: str | None = None
+    timeout_seconds: float = 8.0
+    entity_allowlist: list[str] = Field(default_factory=list)
+    service_allowlist: list[str] = Field(default_factory=list)
+
+
+class CompanionConfig(BaseModel):
+    enabled: bool = True
+    session_ttl_seconds: float = 43200.0
+
+
 class Settings(BaseSettings):
     """Root settings object."""
 
@@ -304,6 +387,15 @@ class Settings(BaseSettings):
     notifications: NotificationConfig = Field(default_factory=NotificationConfig)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
     butter: ButterConfig = Field(default_factory=ButterConfig)
+    weather: WeatherConfig = Field(default_factory=WeatherConfig)
+    presentation: PresentationConfig = Field(default_factory=PresentationConfig)
+    todoist: TodoistConfig = Field(default_factory=TodoistConfig)
+    calendar: CalendarConfig = Field(default_factory=CalendarConfig)
+    email: EmailConfig = Field(default_factory=EmailConfig)
+    spotify: SpotifyConfig = Field(default_factory=SpotifyConfig)
+    youtube: YoutubeConfig = Field(default_factory=YoutubeConfig)
+    homeassistant: HomeAssistantConfig = Field(default_factory=HomeAssistantConfig)
+    companion: CompanionConfig = Field(default_factory=CompanionConfig)
     config_path: str | None = None
     debug: bool = False
 
@@ -458,6 +550,8 @@ def _apply_secret_files(settings: Settings) -> None:
         settings.server.admin_token = _read_secret_file(settings.server.admin_token_file)
     if settings.server.read_token is None:
         settings.server.read_token = _read_secret_file(settings.server.read_token_file)
+    if settings.todoist.token is None:
+        settings.todoist.token = _read_secret_file(settings.todoist.token_file)
 
 
 def mock_settings() -> Settings:
@@ -470,6 +564,10 @@ def mock_settings() -> Settings:
         tts=TtsConfig(provider="mock"),
         wakeword=WakeWordConfig(provider="disabled"),
         vad=VadConfig(provider="energy"),
-        runtime=RuntimeConfig(demo_mode=True),
+        runtime=RuntimeConfig(
+            demo_mode=True,
+            state_dir=os.environ.get("MOCKINGBIRD_TEST_STATE_DIR", "var/lib/mockingbird-test"),
+        ),
         monitoring=MonitoringConfig(enabled=False),
+        weather=WeatherConfig(enabled=True),
     )

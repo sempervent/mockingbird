@@ -15,14 +15,23 @@ def _logging() -> None:
     setup_logging()
 
 
+@pytest.fixture(autouse=True)
+def _isolate_household_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MOCKINGBIRD_TEST_STATE_DIR", str(tmp_path / "mb-state"))
+
+
 @pytest.fixture
-def settings():
-    return mock_settings()
+def settings(tmp_path: Path):
+    configured = mock_settings()
+    configured.runtime.state_dir = str(tmp_path / "state")
+    return configured
 
 
 @pytest.fixture
 def appliance(settings):
-    return Appliance(settings)
+    instance = Appliance(settings)
+    yield instance
+    instance.household.store.close()
 
 
 @pytest.fixture

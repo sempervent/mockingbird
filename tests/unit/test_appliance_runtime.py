@@ -96,7 +96,9 @@ def test_rate_limiter_and_secondary_views() -> None:
         body = diagnostics.json()
         assert body["config"]["server"]["admin_token"] in {None, "***"}
         page = client.get("/")
-        assert "History" in page.text
+        assert "Mockingbird" in page.text
+        assert "Home" in page.text
+        assert "Shopping" in page.text
 
 
 def test_rate_limit_middleware() -> None:

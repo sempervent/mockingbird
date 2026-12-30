@@ -5,12 +5,20 @@ const stateEl = document.getElementById("state");
 const muteEl = document.getElementById("mute");
 const listenEl = document.getElementById("listen");
 const wakeEl = document.getElementById("wake");
-const demoEl = document.getElementById("demo");
+const quietEl = document.getElementById("quiet");
+const servicesEl = document.getElementById("services");
 const transcriptEl = document.getElementById("transcript");
 const responseEl = document.getElementById("response");
-const providersEl = document.getElementById("providers");
-const levelEl = document.getElementById("level");
 const faultEl = document.getElementById("fault");
+const demoEl = document.getElementById("demo");
+const dashboardEl = document.getElementById("view-HOME");
+const detailEl = document.getElementById("view-detail");
+const detailTitle = document.getElementById("detail-title");
+const detailFreshness = document.getElementById("detail-freshness");
+const detailBody = document.getElementById("detail-body");
+
+let csrfToken = "";
+let currentView = "HOME";
 
 function tickClock() {
   const now = new Date();
@@ -18,14 +26,8 @@ function tickClock() {
   date.textContent = now.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
 }
 
-function render(snapshot) {
-  const state = snapshot.state || "IDLE";
-  instrument.dataset.state = state;
-  stateEl.textContent = state;
-  muteEl.hidden = !snapshot.muted;
-  listenEl.hidden = !snapshot.listening;
-  demoEl.hidden = !snapshot.demo_mode;
-  const wakeLabels = {
+function wakeLabel(status, muted) {
+  const labels = {
     disabled: "Wake detector disabled",
     loading: "Wake detector loading",
     listening: "Listening for activation",
@@ -35,22 +37,34 @@ function render(snapshot) {
     muted: "Microphone muted",
     error: "Wake detector error",
   };
-  const wakeStatus = snapshot.wake_status || (snapshot.muted ? "muted" : "disabled");
-  wakeEl.textContent = wakeLabels[wakeStatus] || wakeStatus;
+  return labels[status] || (muted ? "Microphone muted" : "Wake detector disabled");
+}
+
+function renderRuntime(snapshot) {
+  const state = snapshot.state || "IDLE";
+  instrument.dataset.state = state;
+  stateEl.textContent = state;
+  muteEl.hidden = !snapshot.muted;
+  listenEl.hidden = !snapshot.listening;
+  demoEl.hidden = !snapshot.demo_mode;
+  quietEl.hidden = !snapshot.quiet_mode;
+  wakeEl.textContent = wakeLabel(snapshot.wake_status, snapshot.muted);
   transcriptEl.textContent = snapshot.transcript || "Waiting.";
   responseEl.textContent = snapshot.response || "Idle.";
-  const rms = Number(snapshot.audio_rms || 0);
-  const pct = Math.max(0, Math.min(100, (rms / 4000) * 100));
-  levelEl.style.width = pct + "%";
-  providersEl.innerHTML = "";
   const providers = snapshot.providers || {};
-  Object.keys(providers).forEach((kind) => {
-    const item = providers[kind] || {};
-    const li = document.createElement("li");
-    const availability = item.available ? "reachable" : "unavailable";
-    li.textContent = kind + ": " + (item.provider || "unknown") + " — " + availability;
-    providersEl.appendChild(li);
-  });
+  const available = Object.keys(providers).filter((kind) => providers[kind] && providers[kind].available);
+  servicesEl.textContent = available.length ? available.join(", ") + " ready" : "Services unavailable";
+  if (snapshot.presentation && snapshot.presentation.view && snapshot.presentation.view !== currentView) {
+    showView(snapshot.presentation.view, false);
+  }
+  if (snapshot.presentation) {
+    document.documentElement.style.setProperty("--brightness", String(snapshot.presentation.brightness || 1));
+    document.documentElement.style.setProperty("--scale", String(snapshot.presentation.text_scale || 1));
+    document.body.classList.toggle("reduced-motion", Boolean(snapshot.presentation.reduced_motion));
+    if (snapshot.presentation.appearance === "day") {
+      document.body.style.background = "#10151a";
+    }
+  }
   if (snapshot.last_error) {
     faultEl.hidden = false;
     faultEl.textContent = snapshot.last_error;
@@ -59,113 +73,199 @@ function render(snapshot) {
   }
 }
 
-function fillList(target, items, emptyLabel) {
-  target.innerHTML = "";
-  if (!items.length) {
-    const li = document.createElement("li");
-    li.textContent = emptyLabel;
-    target.appendChild(li);
-    return;
+function widgetSize(id) {
+  if (id === "header" || id === "voice") return "full";
+  if (id === "weather" || id === "agenda") return "large";
+  if (id === "notifications") return "small";
+  return "medium";
+}
+
+function freshnessLabel(widget) {
+  if (widget.simulated) return "simulated data";
+  if (widget.stale) return "cached data, stale";
+  if (widget.freshness === "cached") return "cached data";
+  if (widget.freshness === "unavailable") return "unavailable";
+  if (widget.freshness === "error") return "error";
+  if (widget.freshness === "empty") return "empty";
+  return "live data";
+}
+
+function widgetBody(widget) {
+  const data = widget.data || {};
+  if (!widget.visible) return data.summary || "Hidden on the shared display.";
+  if (widget.id === "weather") {
+    if (data.temperature == null) return data.detail || "Weather unavailable.";
+    const alert = (data.alerts && data.alerts.length) ? " · alerts active" : "";
+    return data.temperature + "° · " + (data.condition || "") + " · high " + data.high + " / low " + data.low +
+      " · precip " + data.precipitation_probability + "%" + alert;
   }
-  items.forEach((text) => {
-    const li = document.createElement("li");
-    li.textContent = text;
-    target.appendChild(li);
+  if (widget.id === "agenda") {
+    const events = data.events || [];
+    if (!events.length) return "No events today.";
+    return events.slice(0, 4).map((event) => event.title).join(" · ");
+  }
+  if (widget.id === "household") {
+    const chores = (data.chores || []).map((item) => item.title);
+    return chores.length ? chores.join(" · ") : "No outstanding chores.";
+  }
+  if (widget.id === "shopping") {
+    return (data.count || 0) + " items" + ((data.recent || []).length ? " · " + data.recent.map((item) => item.name).join(", ") : "");
+  }
+  if (widget.id === "notifications") {
+    return (data.unread || 0) + " unread" + ((data.items || []).length ? " · " + data.items[0].title : "");
+  }
+  if (widget.id === "media") {
+    return (data.playing ? "Playing " : "Paused ") + (data.title || "nothing");
+  }
+  if (widget.id === "gamehendge") {
+    const hosts = data.hosts || [];
+    if (!hosts.length) return data.detail || "Telemetry unavailable.";
+    const online = hosts.filter((host) => host.up).length;
+    return online + " / " + hosts.length + " hosts online";
+  }
+  if (widget.id === "header") {
+    return (data.profile || "household") + " profile · " + (data.view || "HOME");
+  }
+  if (widget.id === "reminders") {
+    const items = data.items || [];
+    return items.length ? items.map((item) => item.title).join(" · ") : "No reminders.";
+  }
+  if (widget.id === "inbox") {
+    return data.summary || data.detail || "Private email is hidden.";
+  }
+  if (widget.id === "tasks") {
+    const tasks = data.tasks || [];
+    if (!tasks.length) return data.detail || "No tasks.";
+    return tasks.slice(0, 6).map((item) => item.content || item.title).join(" · ");
+  }
+  return data.detail || "";
+}
+
+function renderDashboard(payload) {
+  dashboardEl.innerHTML = "";
+  const homeIds = new Set((payload.presentation && payload.presentation.widget_order) || []);
+  (payload.widgets || []).forEach((widget) => {
+    if (widget.id === "voice") return;
+    if (homeIds.size && !homeIds.has(widget.id)) return;
+    const article = document.createElement("article");
+    article.className = "widget";
+    article.dataset.size = widgetSize(widget.id);
+    const title = document.createElement("h2");
+    title.textContent = widget.title;
+    const freshness = document.createElement("p");
+    freshness.className = "freshness " + (widget.freshness || "");
+    freshness.textContent = freshnessLabel(widget);
+    const body = document.createElement("p");
+    body.className = widget.id === "weather" ? "metric" : "";
+    body.textContent = widgetBody(widget);
+    article.appendChild(title);
+    article.appendChild(freshness);
+    article.appendChild(body);
+    dashboardEl.appendChild(article);
   });
 }
 
-async function loadView(name) {
-  if (name === "history") {
-    const data = await fetchJson("/api/v1/history");
-    document.getElementById("history-detail").textContent = data.detail || "";
-    fillList(
-      document.getElementById("history"),
-      (data.items || []).map((item) => (item.user || "") + " → " + (item.assistant || "")),
-      "No retained conversations."
-    );
+function renderDetail(view, payload) {
+  detailTitle.textContent = view;
+  const widget = (payload.widgets || []).find((item) => item.id === view.toLowerCase()) ||
+    (payload.widgets || []).find((item) => view === "CALENDAR" && item.id === "agenda") ||
+    (payload.widgets || []).find((item) => view === "CHORES" && item.id === "household") ||
+    (payload.widgets || []).find((item) => view === "GAMEHENDGE" && item.id === "gamehendge");
+  if (!widget) {
+    detailFreshness.textContent = "unavailable";
+    detailBody.textContent = view === "KNOWLEDGE"
+      ? "No knowledge source is configured."
+      : "No structured data for this view.";
+    return;
   }
-  if (name === "operations") {
-    const data = await fetchJson("/api/v1/operations");
-    const label = data.available
-      ? data.stale
-        ? "Telemetry is stale."
-        : data.detail || "Telemetry available."
-      : "Unavailable: " + (data.detail || "no telemetry");
-    document.getElementById("operations-detail").textContent = label;
-    fillList(
-      document.getElementById("operations"),
-      (data.hosts || []).map((host) => host.host + ": " + (host.up ? "online" : "offline")),
-      "No host telemetry."
-    );
-  }
-  if (name === "errands") {
-    const data = await fetchJson("/api/v1/errands");
-    document.getElementById("errands-detail").textContent = data.summary || "Unavailable.";
-    fillList(document.getElementById("errands"), data.errands || [], "No authorized errands reported.");
-  }
-  if (name === "notifications") {
-    const data = await fetchJson("/api/v1/notifications");
-    document.getElementById("notifications-detail").textContent =
-      "Queued: " + String(data.queued || 0);
-    fillList(
-      document.getElementById("notifications"),
-      (data.recent || []).map((item) => item.priority + " · " + item.title),
-      "No recent notifications."
-    );
-  }
-  if (name === "audio") {
-    const data = await fetchJson("/api/v1/audio");
-    document.getElementById("audio-detail").textContent =
-      "Backend " + data.backend + "; capture " + data.capture_device + "; playback " + data.playback_device;
-    const rows = [];
-    (data.capture || []).forEach((device) => rows.push("capture " + device.identifier + " " + device.name));
-    (data.playback || []).forEach((device) => rows.push("playback " + device.identifier + " " + device.name));
-    fillList(document.getElementById("audio"), rows, "No audio devices reported.");
-  }
-  if (name === "diagnostics") {
-    const data = await fetchJson("/api/v1/diagnostics");
-    document.getElementById("diagnostics").textContent = JSON.stringify(data, null, 2);
-  }
+  detailFreshness.textContent = freshnessLabel(widget);
+  detailBody.textContent = widgetBody(widget);
 }
 
-async function fetchJson(path) {
-  const response = await fetch(path);
+async function fetchJson(path, options) {
+  const headers = Object.assign({}, (options && options.headers) || {});
+  if (csrfToken && options && options.method && options.method !== "GET") {
+    headers["X-CSRF-Token"] = csrfToken;
+  }
+  const response = await fetch(path, Object.assign({ credentials: "same-origin" }, options || {}, { headers }));
   if (!response.ok) {
     throw new Error("request failed");
   }
   return response.json();
 }
 
+async function refreshDashboard() {
+  const payload = await fetchJson("/api/v1/dashboard");
+  renderDashboard(payload);
+  if (currentView !== "HOME") {
+    renderDetail(currentView, payload);
+  }
+  if (payload.presentation) {
+    document.documentElement.style.setProperty("--brightness", String(payload.presentation.brightness || 1));
+  }
+}
+
+function showView(view, persist) {
+  currentView = view;
+  instrument.dataset.view = view;
+  document.querySelectorAll(".views button").forEach((item) => {
+    item.classList.toggle("active", item.getAttribute("data-view") === view);
+  });
+  const home = view === "HOME";
+  dashboardEl.hidden = !home;
+  detailEl.hidden = home;
+  if (!home) {
+    refreshDashboard().catch(() => {
+      faultEl.hidden = false;
+      faultEl.textContent = "Display could not load " + view + ".";
+    });
+  }
+  if (persist) {
+    fetchJson("/api/v1/presentation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ view: view, persist: true }),
+    }).catch(() => {});
+  }
+}
+
 document.querySelectorAll(".views button").forEach((button) => {
   button.addEventListener("click", () => {
-    const view = button.getAttribute("data-view");
-    document.querySelectorAll(".views button").forEach((item) => item.classList.remove("active"));
-    button.classList.add("active");
-    document.querySelectorAll(".view").forEach((section) => {
-      section.hidden = section.id !== "view-" + view;
-    });
-    if (view !== "primary") {
-      loadView(view).catch(() => {
-        faultEl.hidden = false;
-        faultEl.textContent = "Display could not load " + view + ".";
-      });
-    }
+    showView(button.getAttribute("data-view"), true);
   });
 });
+
+async function startSession() {
+  try {
+    const session = await fetchJson("/api/v1/session", { method: "POST" });
+    csrfToken = session.csrf_token || "";
+  } catch (error) {
+    csrfToken = "";
+  }
+}
 
 tickClock();
 setInterval(tickClock, 1000);
 
-const source = new EventSource("/api/v1/events");
-source.onmessage = (event) => {
-  try {
-    render(JSON.parse(event.data));
-  } catch (error) {
+startSession().then(() => {
+  refreshDashboard().catch(() => {
     faultEl.hidden = false;
-    faultEl.textContent = "Display lost a runtime update.";
-  }
-};
-source.onerror = () => {
-  faultEl.hidden = false;
-  faultEl.textContent = "Display is disconnected from the runtime.";
-};
+    faultEl.textContent = "Dashboard data is unavailable.";
+  });
+  setInterval(() => {
+    refreshDashboard().catch(() => {});
+  }, 5000);
+  const source = new EventSource("/api/v1/events");
+  source.onmessage = (event) => {
+    try {
+      renderRuntime(JSON.parse(event.data));
+    } catch (error) {
+      faultEl.hidden = false;
+      faultEl.textContent = "Display lost a runtime update.";
+    }
+  };
+  source.onerror = () => {
+    faultEl.hidden = false;
+    faultEl.textContent = "Display is disconnected from the runtime.";
+  };
+});

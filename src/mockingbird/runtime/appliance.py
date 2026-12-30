@@ -35,9 +35,11 @@ from mockingbird.errors import (
 from mockingbird.events.bus import EventBus
 from mockingbird.events.notifications import NotificationManager
 from mockingbird.events.schema import NotificationEvent
+from mockingbird.household.runtime import HouseholdRuntime
 from mockingbird.integrations.answers import speak_intent
 from mockingbird.integrations.butter import ButterClient, MockButterClient
 from mockingbird.integrations.prometheus import MockPrometheusClient, PrometheusClient
+from mockingbird.interaction.intents import parse_llm_proposal
 from mockingbird.logging import get_logger, log_event
 from mockingbird.metrics.registry import Metrics
 from mockingbird.providers.registry import ProviderRegistry, build_registry
@@ -97,6 +99,7 @@ class Appliance:
         self.butter = (
             MockButterClient() if settings.runtime.demo_mode else ButterClient(settings.butter)
         )
+        self.household = HouseholdRuntime(settings, self.prometheus, llm=self.registry.llm)
         self.muted = False
         self.cancel = CancelToken()
         self._lock = asyncio.Lock()
@@ -159,6 +162,7 @@ class Appliance:
             self._transition(ApplianceState.DEGRADED)
         else:
             self._transition(ApplianceState.IDLE)
+        await self.household.start()
         if self.muted:
             self.wake_status = "muted"
         elif not wakeword_enabled(self.settings.wakeword):
@@ -194,6 +198,7 @@ class Appliance:
         closer = getattr(self.prometheus, "aclose", None)
         if closer is not None:
             await closer()
+        await self.household.stop()
         log_event(LOGGER, "runtime_stopped", outcome="ok")
 
     async def refresh_health(self) -> dict[str, Any]:
@@ -407,6 +412,8 @@ class Appliance:
 
     async def handle_notification(self, event: NotificationEvent) -> bool:
         accepted = self.notifications.submit(event)
+        if accepted:
+            self.household.record_notification(event)
         self.metrics.notification_total.labels(
             priority=event.priority,
             outcome="accepted" if accepted else "suppressed",
@@ -423,7 +430,7 @@ class Appliance:
         return True
 
     async def chat_text(self, text: str) -> str:
-        if spoken_yes_is_insufficient(text):
+        if spoken_yes_is_insufficient(text) and not self.household.context.pending_capability:
             return "Spoken confirmation is not sufficient authorization."
         if self.state == ApplianceState.STARTING:
             await self.start()
@@ -466,6 +473,9 @@ class Appliance:
         intent = parse_intent(text)
         if intent is not None:
             return await self._answer_intent(intent)
+        household = await self.household.handle_text(text, source="conversation")
+        if household.get("handled"):
+            return str(household.get("spoken") or "Done.")
         messages = self.session.history_for_model()
         provider = self.registry.llm
         started = time.perf_counter()
@@ -475,6 +485,8 @@ class Appliance:
             self.metrics.llm_duration.labels(provider=result.provider).observe(
                 time.perf_counter() - started
             )
+            if parse_llm_proposal(result.text) is not None:
+                return "I cannot carry out that request."
             return result.text
         except ProviderError:
             self.metrics.llm_requests_total.labels(
@@ -485,6 +497,8 @@ class Appliance:
             if fallback is None:
                 raise
             result = await fallback.complete(messages, cancel=self.cancel)
+            if parse_llm_proposal(result.text) is not None:
+                return "I cannot carry out that request."
             return result.text
 
     async def _answer_intent(self, intent: Any) -> str:

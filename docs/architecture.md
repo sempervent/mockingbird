@@ -45,8 +45,14 @@ as a new request. Echo cancellation and barge-in are later work.
 
 ## Display
 
-The graphical interface is optional. The runtime continues if the browser
-crashes. The UI reads state through HTTP and server-sent events.
+The graphical interface is a shared household instrument. The runtime continues
+if the browser crashes. The UI reads presentation state, dashboard widgets, and
+runtime events through HTTP and same-origin server-sent events.
+
+See [architecture/capabilities.md](architecture/capabilities.md),
+[architecture/presentation.md](architecture/presentation.md),
+[architecture/household-state.md](architecture/household-state.md), and
+[architecture/privacy.md](architecture/privacy.md).
 
 ## Trust
 

@@ -22,6 +22,25 @@ markdown_extensions:
 nav:
   - Home: index.md
   - Architecture: architecture.md
+  - Household architecture:
+      - Capabilities: architecture/capabilities.md
+      - Presentation: architecture/presentation.md
+      - Household state: architecture/household-state.md
+      - Privacy: architecture/privacy.md
+  - Household applications:
+      - Shopping: household/shopping.md
+      - Chores: household/chores.md
+      - Reminders: household/reminders.md
+      - Briefings: household/briefings.md
+  - Integrations:
+      - Weather: integrations/weather.md
+      - Todoist: integrations/todoist.md
+      - Calendar: integrations/calendar.md
+      - Email: integrations/email.md
+      - iPhone: integrations/iphone.md
+      - Spotify: integrations/spotify.md
+      - YouTube: integrations/youtube.md
+      - Home Assistant: integrations/home-assistant.md
   - Installation: installation.md
   - Configuration: configuration.md
   - Development: development.md
@@ -40,6 +59,8 @@ nav:
   - Troubleshooting: troubleshooting.md
   - Hardware: hardware.md
   - Commissioning: commissioning.md
+  - Display commissioning: commissioning/display.md
+  - Integration commissioning: commissioning/integrations.md
   - Roadmap: roadmap.md
   - AUDITUS contract: auditus.md
   - Decisions:

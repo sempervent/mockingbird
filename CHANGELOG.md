@@ -16,6 +16,13 @@ Provisional software milestone. This is not physical appliance acceptance.
 - Independent statement and branch coverage gates
 - Local sherpa-onnx wake-word provider, offline evaluator, and calibration
   harness; production wake detection remains disabled
+- Household capability registry, action policy, presentation controller, and
+  ambient dashboard
+- Local SQLite shopping lists, chores, reminders, notifications, and calendar
+- Weather provider using Open-Meteo and National Weather Service alerts
+- Mock and contract providers for Todoist, CalDAV, email, Spotify, YouTube,
+  and Home Assistant
+- Authenticated companion interface and text intent simulator
 
 ### Simulated and verified
 

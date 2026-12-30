@@ -20,6 +20,15 @@ Secrets may be supplied as environment values or files:
 - `tts.api_key` / `tts.api_key_file`
 - `server.admin_token` / `server.admin_token_file`
 - `server.read_token` / `server.read_token_file`
+- `todoist.token` / `todoist.token_file`
+- `calendar.password_file`
+- `email.token_file`
+- `spotify.token_file`
+- `youtube.api_key_file`
+- `homeassistant.token_file`
+
+Weather coordinates are operator-supplied. Do not invent them. See
+[integrations/weather.md](integrations/weather.md).
 
 ## Mock configuration
 

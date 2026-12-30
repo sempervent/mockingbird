@@ -62,3 +62,7 @@ Document, do not conceal:
 - Physical Mockingbird wake-word acceptance is outstanding.
 - Physical audio acceptance is separate from simulated acceptance.
 - Hermes and BUTTER contracts are not established.
+- Weather household coordinates are operator-supplied and currently unset.
+- Todoist, CalDAV, Gmail, Spotify, YouTube, and Home Assistant live accounts
+  are awaiting credentials.
+- Physical display, microphone, and household usability acceptance remain open.

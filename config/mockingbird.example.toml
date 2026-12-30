@@ -63,3 +63,45 @@ lan_exposure = false
 [runtime]
 demo_mode = false
 state_dir = "/var/lib/mockingbird"
+
+[weather]
+enabled = true
+provider = "open-meteo"
+timezone = "America/New_York"
+default_location = "home"
+# Operator must supply coordinates. Do not invent them.
+# [weather.locations.home]
+# latitude = 
+# longitude = 
+
+[presentation]
+profile = "household"
+return_home_seconds = 120
+appearance = "night"
+
+[todoist]
+enabled = false
+token_file = "/etc/mockingbird/todoist.token"
+
+[calendar]
+provider = "local"
+timezone = "America/New_York"
+allow_writes = false
+
+[email]
+enabled = false
+provider = "gmail"
+
+[spotify]
+enabled = false
+
+[youtube]
+enabled = false
+
+[homeassistant]
+enabled = false
+entity_allowlist = []
+service_allowlist = []
+
+[companion]
+enabled = true

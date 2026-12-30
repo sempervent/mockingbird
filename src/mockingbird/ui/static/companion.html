@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mockingbird Companion</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="companion">
+  <main class="companion-shell">
+    <h1>Mockingbird</h1>
+    <p class="muted">Authenticated household companion. Bind remains localhost unless LAN exposure is configured.</p>
+    <form id="intent-form">
+      <label for="intent">Request</label>
+      <input id="intent" name="intent" maxlength="200" placeholder="Add coffee to the Costco shopping list">
+      <button type="submit">Send</button>
+    </form>
+    <p id="reply" class="response">Idle.</p>
+    <section>
+      <p class="label">Shopping</p>
+      <ul id="shopping" class="stack"></ul>
+    </section>
+    <section>
+      <p class="label">Agenda</p>
+      <ul id="agenda" class="stack"></ul>
+    </section>
+    <nav class="views">
+      <button type="button" data-view="HOME">Home</button>
+      <button type="button" data-view="SHOPPING">Shopping</button>
+      <button type="button" data-view="CALENDAR">Calendar</button>
+    </nav>
+  </main>
+  <script src="/static/companion.js"></script>
+</body>
+</html>

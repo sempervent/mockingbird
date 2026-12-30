@@ -13,7 +13,16 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from mockingbird import DISPLAY_VERSION
-from mockingbird.api.auth import RateLimiter, require_admin, require_read
+from mockingbird.api.auth import (
+    RateLimiter,
+    extract_bearer,
+    is_localhost,
+    operator_authenticated,
+    require_admin,
+    require_read,
+    token_matches,
+)
+from mockingbird.api.session import SESSION_COOKIE, SessionStore
 from mockingbird.config import Settings
 from mockingbird.events.schema import NotificationEvent
 from mockingbird.runtime.appliance import Appliance
@@ -29,10 +38,41 @@ class SpeakRequest(BaseModel):
     text: str = Field(min_length=1, max_length=500)
 
 
+class IntentRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+
+
+class ActionRequestBody(BaseModel):
+    capability: str = Field(min_length=1, max_length=80)
+    arguments: dict[str, object] = Field(default_factory=dict)
+    confirmed: bool = False
+
+
+class PresentationRequest(BaseModel):
+    view: str | None = None
+    profile: str | None = None
+    persist: bool = False
+
+
+class DashboardConfigRequest(BaseModel):
+    profile: str | None = None
+    hidden_widgets: list[str] | None = None
+    widget_order: list[str] | None = None
+
+
+class ConfirmationRequest(BaseModel):
+    confirm: bool = True
+
+
+class NotificationAckRequest(BaseModel):
+    event_id: str = Field(min_length=1, max_length=80)
+
+
 def create_app(settings: Settings, appliance: Appliance) -> FastAPI:
     app = FastAPI(title="Mockingbird", version=DISPLAY_VERSION, docs_url=None, redoc_url=None)
-    read_dep = require_read(settings)
-    admin_dep = require_admin(settings)
+    sessions = SessionStore(settings.companion.session_ttl_seconds)
+    read_dep = require_read(settings, sessions)
+    admin_dep = require_admin(settings, sessions)
     limiter = RateLimiter(settings.server.rate_limit_per_minute)
 
     @app.middleware("http")
@@ -119,6 +159,8 @@ def create_app(settings: Settings, appliance: Appliance) -> FastAPI:
                     "listening": snap.listening,
                     "wake_status": snap.wake_status,
                     "notifications": snap.notifications,
+                    "presentation": appliance.household.presentation.state.as_dict(),
+                    "quiet_mode": appliance.household.presentation.state.quiet_mode,
                 }
                 yield f"data: {json.dumps(payload)}\n\n".encode()
                 await asyncio.sleep(0.5)
@@ -188,6 +230,174 @@ def create_app(settings: Settings, appliance: Appliance) -> FastAPI:
     @app.get("/api/v1/diagnostics", dependencies=[Depends(read_dep)])
     async def diagnostics() -> dict[str, object]:
         return appliance.diagnostics_view()
+
+    @app.post("/api/v1/session")
+    async def create_session(request: Request) -> JSONResponse:
+        token = extract_bearer(request.headers.get("authorization"))
+        role = None
+        if token_matches(token, settings.server.admin_token):
+            role = "admin"
+        elif token_matches(token, settings.server.read_token):
+            role = "read"
+        elif is_localhost(request) and not settings.server.lan_exposure:
+            role = "admin" if not settings.server.admin_token else "read"
+            if not settings.server.admin_token:
+                role = "admin"
+        if role is None:
+            raise HTTPException(status_code=401, detail="session authentication required")
+        session = sessions.create(role)
+        response = JSONResponse({"role": session.role, "csrf_token": session.csrf_token})
+        response.set_cookie(
+            SESSION_COOKIE,
+            session.session_id,
+            httponly=True,
+            samesite="strict",
+            secure=False,
+            max_age=int(settings.companion.session_ttl_seconds),
+        )
+        return response
+
+    @app.get("/api/v1/dashboard", dependencies=[Depends(read_dep)])
+    async def dashboard(request: Request) -> dict[str, object]:
+        return await appliance.household.dashboard(
+            operator_authenticated=operator_authenticated(request, settings, sessions)
+        )
+
+    @app.get("/api/v1/presentation", dependencies=[Depends(read_dep)])
+    async def presentation() -> dict[str, object]:
+        appliance.household.presentation.tick()
+        return appliance.household.presentation.state.as_dict()
+
+    @app.post("/api/v1/presentation", dependencies=[Depends(admin_dep)])
+    async def set_presentation(body: PresentationRequest) -> dict[str, object]:
+        if body.profile:
+            appliance.household.presentation.set_profile(body.profile)
+        if body.view:
+            appliance.household.presentation.show(body.view, persist=body.persist)
+        return appliance.household.presentation.state.as_dict()
+
+    @app.get("/api/v1/integrations", dependencies=[Depends(read_dep)])
+    async def integrations() -> dict[str, object]:
+        return {"integrations": appliance.household.registry.list_integrations()}
+
+    @app.get("/api/v1/capabilities", dependencies=[Depends(read_dep)])
+    async def capabilities() -> dict[str, object]:
+        return {"capabilities": appliance.household.registry.list_capabilities()}
+
+    @app.get("/api/v1/integrations/health", dependencies=[Depends(read_dep)])
+    async def integration_health() -> dict[str, object]:
+        return {"integrations": await appliance.household.registry.health()}
+
+    @app.post("/api/v1/intent", dependencies=[Depends(admin_dep)])
+    async def intent(request: Request, body: IntentRequest) -> dict[str, object]:
+        return await appliance.household.handle_text(
+            body.text,
+            operator_authenticated=operator_authenticated(request, settings, sessions),
+            source="simulator",
+        )
+
+    @app.post("/api/v1/actions", dependencies=[Depends(admin_dep)])
+    async def actions(request: Request, body: ActionRequestBody) -> dict[str, object]:
+        arguments = {str(key): value for key, value in body.arguments.items()}
+        return await appliance.household.execute_capability(
+            body.capability,
+            arguments,
+            operator_authenticated=operator_authenticated(request, settings, sessions),
+            confirmed=body.confirmed,
+            source="api",
+        )
+
+    @app.get("/api/v1/receipts", dependencies=[Depends(read_dep)])
+    async def receipts() -> dict[str, object]:
+        return {"receipts": appliance.household.store.list_receipts()}
+
+    @app.get("/api/v1/dashboard/config", dependencies=[Depends(read_dep)])
+    async def dashboard_config() -> dict[str, object]:
+        state = appliance.household.presentation.state
+        return {
+            "profile": state.profile,
+            "widget_order": list(state.widget_order),
+            "hidden_widgets": list(state.hidden_widgets),
+            "privacy": appliance.household.presentation.privacy_mode(operator_authenticated=False),
+        }
+
+    @app.post("/api/v1/dashboard/config", dependencies=[Depends(admin_dep)])
+    async def set_dashboard_config(body: DashboardConfigRequest) -> dict[str, object]:
+        presentation = appliance.household.presentation
+        if body.profile:
+            presentation.set_profile(body.profile)
+        if body.widget_order is not None:
+            presentation.state.widget_order = list(body.widget_order)
+        if body.hidden_widgets is not None:
+            presentation.state.hidden_widgets = list(body.hidden_widgets)
+        return {
+            "profile": presentation.state.profile,
+            "widget_order": list(presentation.state.widget_order),
+            "hidden_widgets": list(presentation.state.hidden_widgets),
+        }
+
+    @app.get("/api/v1/confirmations", dependencies=[Depends(read_dep)])
+    async def confirmations() -> dict[str, object]:
+        context = appliance.household.context
+        return {
+            "pending": context.pending_capability,
+            "arguments": context.pending_arguments,
+            "confirmation_id": context.pending_confirmation,
+        }
+
+    @app.post("/api/v1/confirmations", dependencies=[Depends(admin_dep)])
+    async def resolve_confirmation(
+        request: Request, body: ConfirmationRequest
+    ) -> dict[str, object]:
+        if not body.confirm:
+            return await appliance.household.handle_text("Cancel that.", source="api")
+        return await appliance.household.handle_text(
+            "confirm",
+            operator_authenticated=operator_authenticated(request, settings, sessions),
+            source="api",
+        )
+
+    @app.post("/api/v1/notifications/ack", dependencies=[Depends(admin_dep)])
+    async def acknowledge(body: NotificationAckRequest) -> dict[str, object]:
+        return await appliance.household.execute_capability(
+            "notifications.ack",
+            {"event_id": body.event_id},
+            operator_authenticated=True,
+            source="api",
+        )
+
+    @app.get("/api/v1/shopping", dependencies=[Depends(read_dep)])
+    async def shopping() -> dict[str, object]:
+        return appliance.household.shopping.summary(
+            appliance.household.presentation.state.selected_list
+        )
+
+    @app.get("/api/v1/chores", dependencies=[Depends(read_dep)])
+    async def chores() -> dict[str, object]:
+        return {"items": appliance.household.chores.list_chores()}
+
+    @app.get("/api/v1/reminders", dependencies=[Depends(read_dep)])
+    async def reminders() -> dict[str, object]:
+        return {"items": appliance.household.reminders.list_reminders()}
+
+    @app.get("/api/v1/agenda", dependencies=[Depends(read_dep)])
+    async def agenda() -> dict[str, object]:
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+
+        day = datetime.now(ZoneInfo(settings.calendar.timezone))
+        return {"events": appliance.household.calendar.agenda(day)}
+
+    @app.get("/api/v1/widgets", dependencies=[Depends(read_dep)])
+    async def widgets() -> dict[str, object]:
+        return {"widgets": appliance.household.widgets.list_widgets()}
+
+    @app.get("/companion", response_class=HTMLResponse)
+    async def companion() -> HTMLResponse:
+        path = UI_DIR / "companion.html"
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail="companion UI is not installed")
+        return HTMLResponse(path.read_text(encoding="utf-8"))
 
     @app.get("/", response_class=HTMLResponse)
     async def index() -> HTMLResponse:

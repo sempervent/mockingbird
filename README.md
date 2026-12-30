@@ -74,9 +74,11 @@ uv run mockingbird --config config/mockingbird.mock.toml doctor
 uv run mockingbird --config config/mockingbird.mock.toml simulate
 uv run mockingbird --config config/mockingbird.mock.toml chat --once "Hello"
 uv run mockingbird --config config/mockingbird.mock.toml serve
+uv run mockingbird --config config/mockingbird.mock.toml intend "Show the shopping list."
 ```
 
-Open `http://127.0.0.1:8080` for the ambient display.
+Open `http://127.0.0.1:8080` for the ambient display and
+`http://127.0.0.1:8080/companion` for the companion interface.
 
 ## Real-provider configuration
 

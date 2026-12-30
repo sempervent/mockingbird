@@ -22,10 +22,12 @@ def sanitize_spoken_text(raw: str) -> str:
             payload = json.loads(stripped)
         except json.JSONDecodeError:
             payload = None
-        if isinstance(payload, dict) and (
-            "tool" in payload or "function" in payload or "arguments" in payload
-        ):
-            return "I cannot carry out that request."
+        if isinstance(payload, dict):
+            keys = set(payload)
+            if keys <= {"capability", "arguments"} and isinstance(payload.get("capability"), str):
+                return stripped
+            if "tool" in payload or "function" in payload or "arguments" in payload:
+                return "I cannot carry out that request."
     lines = [line.strip() for line in stripped.splitlines() if line.strip()]
     spoken = " ".join(lines)
     spoken = re.sub(r"\s+", " ", spoken).strip()

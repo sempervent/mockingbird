@@ -30,6 +30,12 @@ Treat these as untrusted:
 A wake word or spoken "yes" is not sufficient authorization for a sensitive
 action.
 
+## Browser sessions
+
+Browser clients use a same-origin `mb_session` cookie. Mutating browser
+requests require `X-CSRF-Token`. Bearer authentication remains available for
+authorized companion clients. Tokens are not accepted in URLs.
+
 ## Household privacy
 
 Mockingbird listens in a home. By default it does not retain audio,
