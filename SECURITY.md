@@ -10,6 +10,7 @@ issues that include credentials, transcripts, or household audio.
 - Localhost binding by default
 - Explicit configuration required for LAN exposure
 - Authentication for administrative endpoints
+- Read authentication for status and event streams when LAN exposure is enabled
 - Separate read-only and privileged interfaces
 - Request size limits and bounded timeouts
 - Secret redaction

@@ -23,7 +23,8 @@ uv sync --locked
 uv run ruff check .
 uv run ruff format --check .
 uv run ty check
-uv run pytest --cov=mockingbird --cov-branch --cov-report=term-missing
+uv run pytest --cov=mockingbird --cov-branch --cov-report=term-missing --cov-report=json
+uv run python scripts/check_coverage.py coverage.json
 uv run mkdocs build --strict
 ```
 

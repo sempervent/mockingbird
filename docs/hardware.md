@@ -28,8 +28,9 @@
 
 - Native Hailo Whisper inference has not been verified.
 - AUDITUS is not deployed.
-- Physical recording and playback have been probed, not fully accepted as an
-  appliance conversation.
+- Physical recording and playback remain unverified as a complete appliance
+  conversation. Use [commissioning.md](commissioning.md) for the operator
+  runbook.
 - Idle CPU and memory budgets have not been accepted without a measured
   production run.
 

@@ -5,14 +5,32 @@
 Software appliance with mock pipeline, replaceable providers, UI, metrics,
 and deployment definitions.
 
+Status of this milestone:
+
+| Area | Status |
+| --- | --- |
+| Mock conversation pipeline | Simulated and verified |
+| Provider adapters | Implemented |
+| Independent coverage gates | Implemented |
+| Remote Ollama | Unverified in this session |
+| AUDITUS | Unimplemented; service not deployed |
+| Physical capture and playback | Unverified |
+| Spoken appliance conversation | Unverified |
+| Hailo inference | Blocked on later `pi-ai` work |
+| Custom wake word | Unimplemented |
+| License | Operator decision |
+
 ## Next milestone
 
-Hardware acceptance on the Mockingbird Pi:
+Hardware acceptance on the Mockingbird Pi. Follow
+[commissioning.md](commissioning.md):
 
-- spoken request
-- audible response from a real inference provider
-- measured idle RAM and CPU
-- measured conversational latency
+- USB microphone diagnostics
+- capture measurements for ambient silence and speech
+- human-confirmed playback
+- remote Ollama check
+- AUDITUS connectivity probe
+- first physical spoken conversation with recorded timings
 
 ## Later
 

@@ -27,4 +27,8 @@ providers, without a microphone, speakers, GPU, Hailo, or network services.
 `0.1.0-alpha.1` is a software milestone. Physical appliance acceptance is
 separate and requires operator commissioning on the Raspberry Pi.
 
-See [hardware.md](hardware.md) and [roadmap.md](roadmap.md).
+The mock pipeline is simulated and verified. Physical audio, AUDITUS, Hailo,
+and a custom wake word remain outstanding.
+
+See [hardware.md](hardware.md), [commissioning.md](commissioning.md), and
+[roadmap.md](roadmap.md).

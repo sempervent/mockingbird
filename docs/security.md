@@ -5,6 +5,8 @@
 - Localhost binding by default
 - Explicit configuration for LAN exposure
 - Authentication for administrative endpoints when exposed
+- Read authentication for status, history, and server-sent events when LAN
+  exposure is enabled
 - Separate read-only and privileged interfaces
 - Request size limits and rate limits
 - Bounded timeouts

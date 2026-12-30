@@ -108,7 +108,7 @@ provider as unavailable. It does not fabricate a successful transcription.
 - ALSA playback `plughw:CARD=vc4hdmi0,DEV=0`
 
 Physical recording and playback still require operator acceptance. See
-`docs/hardware.md`.
+`docs/hardware.md` and `docs/commissioning.md`.
 
 ## Audio diagnostics
 
@@ -138,16 +138,32 @@ without privileged mode as the default.
 
 See `docs/installation.md`.
 
-## Current limitations
+## Current status
 
-- Native Hailo Whisper inference has not been verified.
-- The AUDITUS HTTP service is not deployed.
-- A custom "Mockingbird" wake word has not been trained.
-- Physical appliance acceptance is a separate milestone from the simulated pipeline.
-- Hermes integration is not established.
-- The BUTTER API has not been independently verified.
-- Mac Studio inference infrastructure is not yet present.
-- Licensing remains to be selected by the owner.
+Milestone: `0.1.0-alpha.1`. This is a software baseline, not full appliance
+acceptance.
+
+| Area | Status |
+| --- | --- |
+| Mock conversation pipeline | Simulated and verified |
+| Provider adapters and runtime | Implemented |
+| Independent coverage gates | Implemented |
+| Remote Ollama | Not verified in this milestone |
+| Physical capture and playback | Not physically verified |
+| Spoken appliance conversation | Not physically verified |
+| AUDITUS HTTP service | Unimplemented; not deployed |
+| Native Hailo Whisper inference | Unverified |
+| Custom "Mockingbird" wake word | Unimplemented |
+| Hermes integration | Unimplemented |
+| BUTTER API | Unverified |
+| Mac Studio inference | Not present |
+| License | Owner decision |
+
+The energy wake provider is a loudness trigger. It does not recognize a spoken
+phrase. Mock providers are labeled `mock` and must not be treated as production
+inference.
+
+Hardware commissioning commands are in `docs/commissioning.md`.
 
 ## Development commands
 
@@ -156,7 +172,8 @@ uv sync --locked
 uv run ruff check .
 uv run ruff format --check .
 uv run ty check
-uv run pytest --cov=mockingbird --cov-branch --cov-report=term-missing
+uv run pytest --cov=mockingbird --cov-branch --cov-report=term-missing --cov-report=json
+uv run python scripts/check_coverage.py coverage.json
 uv run mkdocs build --strict
 uv run mockingbird --help
 uv run mockingbird doctor

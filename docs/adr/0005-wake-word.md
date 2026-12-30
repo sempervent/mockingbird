@@ -14,7 +14,8 @@ wake-word model exists.
 
 Wake-word detection stays local. The default provider is `disabled`, with CLI,
 API, and push-to-talk fallbacks. An optional `pyopen-wakeword` extra may listen
-for an existing supported phrase such as "hey jarvis". The core application
+for an existing supported phrase such as "hey jarvis". The energy provider is a
+loudness trigger. It does not recognize a spoken phrase. The core application
 remains on Python 3.13. The phrase "Mockingbird" is not claimed.
 
 ## Consequences

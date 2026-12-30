@@ -7,7 +7,7 @@ source-code change.
 
 | Provider | Role |
 | --- | --- |
-| `mock` | Deterministic transcript for tests and demo mode |
+| `mock` | Deterministic transcript for tests and demo mode; not a production recognizer |
 | `openai-compatible` | `POST /v1/audio/transcriptions` multipart upload |
 | `auditus` | Same contract, aimed at the future AUDITUS service |
 | `faster-whisper` | Optional CPU reference; install the `cpu-stt` extra |
@@ -18,7 +18,7 @@ Confidence is included only when the provider supplies it.
 
 | Provider | Role |
 | --- | --- |
-| `mock` | Deterministic reply |
+| `mock` | Deterministic reply; not a production language model |
 | `ollama` | Native Ollama HTTP API |
 | `openai-compatible` | Chat completions HTTP API |
 
@@ -39,7 +39,7 @@ Migrating from `poster_nutbag.gamehendge` to a later Mac Studio requires only
 
 | Provider | Role |
 | --- | --- |
-| `mock` | Silent deterministic WAV |
+| `mock` | Silent deterministic WAV; not a production voice |
 | `espeak` | eSpeak NG reference voice |
 | `openai-compatible` / `http` | Remote TTS |
 
@@ -60,7 +60,7 @@ installed on the Pi by default.
 | --- | --- |
 | `disabled` | Default; use CLI, API, or push-to-talk |
 | `mock` | Deterministic test trigger |
-| `energy` | Loudness trigger; not a trained wake word |
+| `energy` | Loudness trigger; not lexical wake-word recognition |
 | `openwakeword` | Optional `pyopen-wakeword` extra for an existing phrase |
 
 A custom "Mockingbird" wake word has not been trained. Do not claim that phrase
