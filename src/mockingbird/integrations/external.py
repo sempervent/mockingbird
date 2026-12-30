@@ -18,12 +18,12 @@ from mockingbird.capabilities.models import (
 from mockingbird.config import (
     CalendarConfig,
     EmailConfig,
-    HomeAssistantConfig,
     SpotifyConfig,
     YoutubeConfig,
 )
 from mockingbird.errors import AuthorizationError, ProviderError
 from mockingbird.integrations.framework import STRING, descriptor, fail, health, ok
+from mockingbird.integrations.hass import HomeAssistantIntegration as HomeAssistantIntegration
 from mockingbird.integrations.prometheus import MockPrometheusClient, PrometheusClient
 
 
@@ -646,132 +646,6 @@ class YoutubeIntegration:
                 freshness=DataFreshness.SIMULATED,
             )
         return fail("Unsupported YouTube capability.")
-
-
-class HomeAssistantIntegration:
-    identifier = "homeassistant"
-    display_name = "Home Assistant"
-    provider_type = "home-assistant-rest"
-
-    def __init__(self, config: HomeAssistantConfig, *, demo_mode: bool = False) -> None:
-        self.config = config
-        self.demo_mode = demo_mode
-        self.entities = {
-            "sensor.kitchen_temperature": {"state": "68", "friendly_name": "Kitchen temperature"},
-            "light.porch": {"state": "off", "friendly_name": "Porch light"},
-            "lock.front_door": {"state": "locked", "friendly_name": "Front door"},
-        }
-
-    def configuration_schema(self) -> dict[str, Any]:
-        return {
-            "type": "object",
-            "properties": {
-                "base_url": {"type": "string"},
-                "token_file": {"type": "string"},
-                "entity_allowlist": {"type": "array"},
-                "service_allowlist": {"type": "array"},
-            },
-        }
-
-    def capabilities(self) -> list:
-        return [
-            descriptor(
-                "hass.entities", self.identifier, "Discover entities", CapabilityCategory.READ
-            ),
-            descriptor(
-                "hass.state",
-                self.identifier,
-                "Read entity",
-                CapabilityCategory.READ,
-                properties={"entity_id": STRING},
-                required=["entity_id"],
-            ),
-            descriptor(
-                "hass.light",
-                self.identifier,
-                "Control light",
-                CapabilityCategory.CONTROL,
-                risk=RiskLevel.ROUTINE,
-                properties={"entity_id": STRING, "state": STRING},
-                required=["entity_id", "state"],
-                permission="hass.control",
-            ),
-            descriptor(
-                "hass.lock",
-                self.identifier,
-                "Control lock",
-                CapabilityCategory.CONTROL,
-                risk=RiskLevel.SENSITIVE,
-                confirmation=ConfirmationPolicy.OPERATOR,
-                properties={"entity_id": STRING, "state": STRING},
-                required=["entity_id", "state"],
-                permission="hass.security",
-            ),
-        ]
-
-    def widgets(self) -> list[str]:
-        return ["household"]
-
-    def cache_policy(self) -> dict[str, Any]:
-        return {"ttl_seconds": 15}
-
-    async def health(self):
-        if not self.demo_mode and not self.config.enabled:
-            return health(
-                self.identifier,
-                available=False,
-                authenticated=False,
-                detail="Home Assistant awaiting operator configuration",
-                freshness=DataFreshness.UNAVAILABLE,
-            )
-        return health(
-            self.identifier,
-            available=True,
-            authenticated=False,
-            detail="mock Home Assistant entities until operator configuration",
-            freshness=DataFreshness.SIMULATED,
-        )
-
-    async def execute(self, capability: str, arguments: dict[str, Any]) -> dict[str, Any]:
-        if not self.demo_mode and not self.config.enabled:
-            return fail(
-                "Home Assistant is awaiting configuration.",
-                freshness=DataFreshness.UNAVAILABLE,
-            )
-        allow = set(self.config.entity_allowlist) or set(self.entities)
-        if capability == "hass.entities":
-            visible = {key: value for key, value in self.entities.items() if key in allow}
-            return ok(
-                "Home Assistant entities retrieved.",
-                {"entities": visible},
-                freshness=DataFreshness.SIMULATED,
-            )
-        entity_id = str(arguments.get("entity_id") or "")
-        if entity_id not in allow or entity_id not in self.entities:
-            return fail("That entity is not allow-listed.")
-        if capability == "hass.state":
-            return ok(
-                f"{entity_id} is {self.entities[entity_id]['state']}.",
-                self.entities[entity_id],
-                freshness=DataFreshness.SIMULATED,
-            )
-        if capability == "hass.light":
-            if not entity_id.startswith("light."):
-                return fail("Only lights can be controlled with this capability.")
-            self.entities[entity_id]["state"] = str(arguments["state"])
-            return ok(
-                f"{entity_id} is {arguments['state']}.",
-                self.entities[entity_id],
-                freshness=DataFreshness.SIMULATED,
-            )
-        if capability == "hass.lock":
-            self.entities[entity_id]["state"] = str(arguments["state"])
-            return ok(
-                f"{entity_id} is {arguments['state']}.",
-                self.entities[entity_id],
-                freshness=DataFreshness.SIMULATED,
-            )
-        return fail("Unsupported Home Assistant capability.")
 
 
 class GamehendgeIntegration:

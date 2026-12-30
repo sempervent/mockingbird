@@ -352,10 +352,18 @@ class YoutubeConfig(BaseModel):
 class HomeAssistantConfig(BaseModel):
     enabled: bool = False
     base_url: str | None = None
+    token: str | None = None
     token_file: str | None = None
     timeout_seconds: float = 8.0
     entity_allowlist: list[str] = Field(default_factory=list)
     service_allowlist: list[str] = Field(default_factory=list)
+    area_allowlist: list[str] = Field(default_factory=list)
+    websocket_enabled: bool = True
+    stale_after_seconds: float = 120.0
+
+
+class ApplicationsConfig(BaseModel):
+    registry_file: str | None = None
 
 
 class CompanionConfig(BaseModel):
@@ -396,6 +404,7 @@ class Settings(BaseSettings):
     youtube: YoutubeConfig = Field(default_factory=YoutubeConfig)
     homeassistant: HomeAssistantConfig = Field(default_factory=HomeAssistantConfig)
     companion: CompanionConfig = Field(default_factory=CompanionConfig)
+    applications: ApplicationsConfig = Field(default_factory=ApplicationsConfig)
     config_path: str | None = None
     debug: bool = False
 
@@ -552,6 +561,8 @@ def _apply_secret_files(settings: Settings) -> None:
         settings.server.read_token = _read_secret_file(settings.server.read_token_file)
     if settings.todoist.token is None:
         settings.todoist.token = _read_secret_file(settings.todoist.token_file)
+    if settings.homeassistant.token is None and settings.homeassistant.token_file:
+        settings.homeassistant.token = _read_secret_file(settings.homeassistant.token_file)
 
 
 def mock_settings() -> Settings:

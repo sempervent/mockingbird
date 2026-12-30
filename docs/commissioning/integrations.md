@@ -50,3 +50,13 @@ Shortcut installation awaiting operator setup.
 
 Read-only Prometheus monitoring remains in place. Do not invent a BUTTER API
 and do not enable arbitrary infrastructure execution.
+
+Authenticated commissioning status is available at
+`GET /api/v1/integrations/commission`. A safe registered-application test is
+`POST /api/v1/integrations/test`. The Settings view lists maturity, missing
+credentials, widgets, and connection health. Stored secret values are never
+displayed.
+
+Home Assistant live acceptance requires an operator token file. Grafana,
+Heimdall, Plex, Jellyfin, Sonarr, Radarr, and Minecraft remain launcher
+candidates until an operator records a verified destination.

@@ -52,6 +52,8 @@ def resolve_intent(
         return ResolvedIntent("presentation.confirm", confirmation=True)
     if lowered in {"go home", "home", "go back to the home screen", "show home", "back home"}:
         return ResolvedIntent("presentation.home")
+    if lowered in {"return to mockingbird", "return to the household dashboard"}:
+        return ResolvedIntent("launcher.return")
     if lowered in {"go back", "back"}:
         return ResolvedIntent("presentation.back")
     if "quiet mode" in lowered:
@@ -77,7 +79,16 @@ def resolve_intent(
         "show weather": ("weather.show", {}),
         "show the weather": ("weather.show", {}),
         "show the hourly forecast": ("weather.forecast", {"period": "hourly"}),
-        "show gamehendge": ("gamehendge.show", {}),
+        "show gamehendge": ("dashboard.profile", {"profile": "infrastructure"}),
+        "open the media dashboard": ("dashboard.profile", {"profile": "media"}),
+        "show the media dashboard": ("dashboard.profile", {"profile": "media"}),
+        "open the ai dashboard": ("dashboard.profile", {"profile": "ai_operations"}),
+        "restore the default dashboard": ("dashboard.restore", {}),
+        "which lights are on": ("hass.entities.list", {"domain": "light", "state": "on"}),
+        "which gamehendge hosts are offline": ("infrastructure.offline", {}),
+        "when was the last successful backup": ("infrastructure.backup", {}),
+        "show the dns blocking statistics": ("applications.show", {"name": "pihole"}),
+        "show the network dashboard": ("dashboard.profile", {"profile": "infrastructure"}),
         "show diagnostics": ("presentation.show", {"view": "DIAGNOSTICS"}),
         "show settings": ("presentation.show", {"view": "SETTINGS"}),
         "show media": ("media.show", {}),
@@ -129,8 +140,61 @@ def resolve_intent(
     if remind:
         due = _parse_due(remind.group(1), timezone)
         return ResolvedIntent("reminders.create", {"title": remind.group(2), "due_at": due})
+    if lowered.startswith("open "):
+        return ResolvedIntent("launcher.open", {"name": lowered.removeprefix("open ").strip()})
+    add_widget = re.match(r"add the (.+) widget(?: to the home screen)?", lowered)
+    if add_widget:
+        return ResolvedIntent("dashboard.widget.add", {"widget": add_widget.group(1)})
+    hide_widget = re.match(r"hide the (.+) widget", lowered)
+    if hide_widget:
+        return ResolvedIntent("dashboard.widget.hide", {"widget": hide_widget.group(1)})
+    if lowered.startswith("move ") and " to the top" in lowered:
+        widget = lowered.removeprefix("move ").replace(" to the top", "").strip()
+        return ResolvedIntent("dashboard.widget.move", {"widget": widget, "index": 0})
+    if lowered.startswith("show ") and lowered.endswith(" full screen"):
+        name = lowered.removeprefix("show ").removesuffix(" full screen").strip()
+        return ResolvedIntent("launcher.open", {"name": name})
+    area_match = re.match(r"show the (.+) room", lowered)
+    if area_match:
+        return ResolvedIntent("hass.area.show", {"area": area_match.group(1) + " room"})
+    if lowered in {"show the living room", "show living room"}:
+        return ResolvedIntent("hass.area.show", {"area": "living room"})
+    lights_off = re.match(r"turn off the (.+) lights?", lowered)
+    if lights_off:
+        return ResolvedIntent("hass.light.off", {"area": lights_off.group(1), "name": "lights"})
+    lights_on = re.match(r"turn on the (.+) lights?", lowered)
+    if lights_on:
+        return ResolvedIntent("hass.light.on", {"area": lights_on.group(1), "name": "lights"})
+    if "temperature" in lowered and ("downstairs" in lowered or "kitchen" in lowered):
+        area = "kitchen" if "kitchen" in lowered else "downstairs"
+        return ResolvedIntent("hass.sensor.read", {"area": area, "name": "temperature"})
+    if lowered.startswith("activate the ") and lowered.endswith(" scene"):
+        name = lowered.removeprefix("activate the ").removesuffix(" scene").strip()
+        return ResolvedIntent("hass.scene.activate", {"name": name})
+    storage = re.match(r"how much storage does (.+) have left", lowered)
+    if storage:
+        return ResolvedIntent("infrastructure.storage", {"host": storage.group(1)})
+    if lowered.startswith("show ") and "'s gpu" in lowered:
+        host = lowered.removeprefix("show ").replace("'s gpu", "").strip()
+        return ResolvedIntent("infrastructure.host", {"host": host})
     if lowered.startswith("show "):
         target = lowered.removeprefix("show ").strip()
+        application_targets = {
+            "wilson": ("infrastructure.host", {"host": "wilson"}),
+            "bertha": ("infrastructure.host", {"host": "bertha"}),
+            "auditus": ("ai.status", {"name": "auditus"}),
+            "ollama": ("ai.status", {"name": "ollama"}),
+            "hailo": ("ai.status", {"name": "hailo"}),
+            "heimdall": ("applications.show", {"name": "heimdall"}),
+            "the cosmic architect server": (
+                "applications.show",
+                {"name": "cosmic architect"},
+            ),
+            "cosmic architect": ("applications.show", {"name": "cosmic architect"}),
+        }
+        if target in application_targets:
+            capability, arguments = application_targets[target]
+            return ResolvedIntent(capability, dict(arguments))
         views = {
             "weather": "WEATHER",
             "calendar": "CALENDAR",

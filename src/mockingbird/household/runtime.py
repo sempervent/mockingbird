@@ -9,12 +9,14 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from mockingbird.apps.registry import load_application_registry
 from mockingbird.cache.store import CacheService
 from mockingbird.capabilities.executor import ActionExecutor
 from mockingbird.capabilities.models import ActionRequest
 from mockingbird.capabilities.policy import ActionPolicy
 from mockingbird.capabilities.registry import CapabilityRegistry
 from mockingbird.config import Settings
+from mockingbird.events.aggregator import NotificationAggregator
 from mockingbird.household.apps import (
     ChoreApp,
     LocalCalendar,
@@ -23,6 +25,7 @@ from mockingbird.household.apps import (
     persist_notification,
 )
 from mockingbird.household.store import HouseholdStore
+from mockingbird.integrations.butter import ButterClient, MockButterClient
 from mockingbird.integrations.external import (
     CalDavIntegration,
     EmailIntegration,
@@ -38,6 +41,7 @@ from mockingbird.integrations.local import (
     RemindersIntegration,
     ShoppingIntegration,
 )
+from mockingbird.integrations.nexus import ApplicationsIntegration
 from mockingbird.integrations.presentation import BriefingIntegration, PresentationIntegration
 from mockingbird.integrations.todoist import TodoistIntegration
 from mockingbird.integrations.weather import WeatherIntegration
@@ -58,12 +62,16 @@ class HouseholdRuntime:
         self.settings = settings
         state_dir = Path(settings.runtime.state_dir)
         self.store = HouseholdStore(state_dir / "household.sqlite")
+        self.aggregator = NotificationAggregator()
         self.cache = CacheService(self.store)
         self.presentation = PresentationController(
-            return_home_seconds=settings.presentation.return_home_seconds
+            return_home_seconds=settings.presentation.return_home_seconds,
+            store=self.store,
         )
-        self.presentation.set_profile(settings.presentation.profile)
+        if not self.store.get_preference("dashboard"):
+            self.presentation.set_profile(settings.presentation.profile)
         self.widgets = WidgetRegistry()
+        self.applications = load_application_registry(settings.applications.registry_file)
         self.context = ConversationContext(ttl_seconds=settings.presentation.context_ttl_seconds)
         timezone = settings.notifications.timezone
         self.shopping = ShoppingApp(self.store)
@@ -80,6 +88,17 @@ class HouseholdRuntime:
         self.spotify = SpotifyIntegration(settings.spotify, demo_mode=demo_mode)
         self.email = EmailIntegration(settings.email, demo_mode=demo_mode)
         self.todoist = TodoistIntegration(settings.todoist, demo_mode=demo_mode)
+        self.hass = HomeAssistantIntegration(settings.homeassistant, demo_mode=demo_mode)
+        self.butter = MockButterClient() if demo_mode else ButterClient(settings.butter)
+        self.nexus = ApplicationsIntegration(
+            self.applications,
+            self.presentation,
+            self.widgets,
+            prometheus,
+            settings,
+            self.hass,
+            self.butter,
+        )
         integrations = [
             PresentationIntegration(self.presentation),
             ShoppingIntegration(self.shopping, self.presentation),
@@ -93,8 +112,9 @@ class HouseholdRuntime:
             self.email,
             self.spotify,
             YoutubeIntegration(settings.youtube, demo_mode=demo_mode),
-            HomeAssistantIntegration(settings.homeassistant, demo_mode=demo_mode),
+            self.hass,
             GamehendgeIntegration(prometheus),
+            self.nexus,
             BriefingIntegration(
                 weather=self.weather,
                 calendar=self.calendar,
@@ -150,6 +170,7 @@ class HouseholdRuntime:
         )
 
     async def start(self) -> None:
+        await self.hass.start()
         if self._refresh_task is None or self._refresh_task.done():
             self._stop.clear()
             self._refresh_task = asyncio.create_task(self._refresh_loop())
@@ -162,6 +183,7 @@ class HouseholdRuntime:
                 await self._refresh_task
             self._refresh_task = None
         await self.weather.aclose()
+        await self.hass.aclose()
         self.store.close()
 
     async def handle_text(
@@ -241,6 +263,7 @@ class HouseholdRuntime:
         email_result = await self.email.execute("email.unread", {})
         tasks_result = await self.todoist.execute("todoist.tasks", {})
         gamehendge = await self.registry.integration("gamehendge").execute("gamehendge.status", {})
+        nexus_payloads = await self.nexus.widget_payloads()
         widget_payloads = {
             "header": {
                 "freshness": "live",
@@ -304,12 +327,16 @@ class HouseholdRuntime:
                 else {"detail": tasks_result.get("spoken") or "Tasks unavailable."},
             },
         }
+        for key, value in nexus_payloads.items():
+            widget_payloads.setdefault(key, value)
         rendered = []
         identifiers = list(self.presentation.visible_widgets())
         for extra in ("tasks", "inbox", "reminders"):
             if extra not in identifiers:
                 identifiers.append(extra)
         for identifier in identifiers:
+            if identifier not in {item["identifier"] for item in self.widgets.list_widgets()}:
+                continue
             payload = widget_payloads.get(identifier, {"freshness": "empty", "data": {}})
             data = payload.get("data")
             rendered.append(
@@ -318,6 +345,7 @@ class HouseholdRuntime:
                     data if isinstance(data, dict) else {},
                     freshness=str(payload.get("freshness") or "unavailable"),
                     privacy_mode=privacy,
+                    size=self.presentation.state.widget_sizes.get(identifier, "standard"),
                 )
             )
         return {
@@ -329,6 +357,8 @@ class HouseholdRuntime:
         }
 
     def record_notification(self, event: Any) -> None:
+        if not self.aggregator.accept(event):
+            return
         persist_notification(
             self.store,
             {

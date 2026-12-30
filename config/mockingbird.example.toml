@@ -100,8 +100,14 @@ enabled = false
 
 [homeassistant]
 enabled = false
+# Discovered endpoint. DNS name multibeast.gamehendge did not match this address.
+# base_url = "http://172.16.1.50:8123"
+# token_file = "/etc/mockingbird/homeassistant.token"
 entity_allowlist = []
 service_allowlist = []
+
+[applications]
+# registry_file = "/etc/mockingbird/applications.toml"
 
 [companion]
 enabled = true

@@ -14,7 +14,7 @@ sensitive devices require an authenticated operator session.
 ```toml
 [homeassistant]
 enabled = true
-base_url = "http://homeassistant.local:8123"
+base_url = "http://172.16.1.50:8123"
 token_file = "/etc/mockingbird/homeassistant.token"
 entity_allowlist = ["sensor.kitchen_temperature", "light.porch"]
 service_allowlist = ["light.turn_on", "light.turn_off"]
@@ -32,12 +32,30 @@ Operator steps:
 Until configuration exists, demonstration mode uses labeled mock entities.
 Production mode reports Home Assistant as unavailable.
 
+Discovered live endpoint from Prometheus: `http://172.16.1.50:8123`.
+`multibeast.gamehendge:8123` did not accept a connection during NEXUS discovery.
+
 ## Capabilities
 
 - `hass.entities`
+- `hass.entities.list`
 - `hass.state`
+- `hass.entity.state`
+- `hass.area.show`
+- `hass.sensor.read`
 - `hass.light`
+- `hass.light.on`
+- `hass.light.off`
+- `hass.light.brightness`
+- `hass.switch.on`
+- `hass.switch.off`
+- `hass.scene.activate`
+- `hass.media.pause`
+- `hass.media.resume`
 - `hass.lock`
+
+Locks remain restricted. Multiple matching entities require clarification.
+WebSocket state subscriptions are preferred when a token is configured.
 
 ## Acceptance
 

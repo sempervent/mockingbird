@@ -23,6 +23,8 @@ Provisional software milestone. This is not physical appliance acceptance.
 - Mock and contract providers for Todoist, CalDAV, email, Spotify, YouTube,
   and Home Assistant
 - Authenticated companion interface and text intent simulator
+- Declarative Gamehendge application registry, reusable widgets, dashboard
+  profiles, application launcher, and Home Assistant discovery contracts
 
 ### Simulated and verified
 

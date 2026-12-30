@@ -36,11 +36,19 @@
       <button type="button" data-view="NOTIFICATIONS">Notifications</button>
       <button type="button" data-view="MEDIA">Media</button>
       <button type="button" data-view="GAMEHENDGE">Gamehendge</button>
+      <button type="button" data-view="APPLICATIONS">Applications</button>
       <button type="button" data-view="INBOX">Inbox</button>
       <button type="button" data-view="SETTINGS">Settings</button>
       <button type="button" data-view="DIAGNOSTICS">Diagnostics</button>
     </nav>
     <section id="view-HOME" class="view dashboard"></section>
+    <section id="view-LAUNCHER" class="view" hidden>
+      <p class="label">Application launcher</p>
+      <p id="launcher-title">Registered application</p>
+      <p class="muted" id="launcher-detail">Only registered destinations can be opened.</p>
+      <p><a id="launcher-link" href="/" rel="noreferrer">Open application</a></p>
+      <button type="button" id="launcher-return">Return to Mockingbird</button>
+    </section>
     <section id="view-detail" class="view" hidden>
       <p class="label" id="detail-title">Detail</p>
       <p id="detail-freshness" class="muted"></p>

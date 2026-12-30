@@ -330,6 +330,7 @@ def create_app(settings: Settings, appliance: Appliance) -> FastAPI:
             presentation.state.widget_order = list(body.widget_order)
         if body.hidden_widgets is not None:
             presentation.state.hidden_widgets = list(body.hidden_widgets)
+        presentation._save_preferences()
         return {
             "profile": presentation.state.profile,
             "widget_order": list(presentation.state.widget_order),
@@ -391,6 +392,19 @@ def create_app(settings: Settings, appliance: Appliance) -> FastAPI:
     @app.get("/api/v1/widgets", dependencies=[Depends(read_dep)])
     async def widgets() -> dict[str, object]:
         return {"widgets": appliance.household.widgets.list_widgets()}
+
+    @app.get("/api/v1/applications", dependencies=[Depends(read_dep)])
+    async def applications() -> dict[str, object]:
+        return {"applications": appliance.household.applications.as_dicts()}
+
+    @app.get("/api/v1/integrations/commission", dependencies=[Depends(admin_dep)])
+    async def commission() -> dict[str, object]:
+        result = await appliance.household.nexus.execute("integrations.commission", {})
+        return result
+
+    @app.post("/api/v1/integrations/test", dependencies=[Depends(admin_dep)])
+    async def integration_test(body: IntentRequest) -> dict[str, object]:
+        return await appliance.household.nexus.execute("integrations.test", {"name": body.text})
 
     @app.get("/companion", response_class=HTMLResponse)
     async def companion() -> HTMLResponse:

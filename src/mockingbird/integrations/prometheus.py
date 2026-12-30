@@ -15,8 +15,25 @@ ALLOWED_QUERIES = {
     "up_nodes": 'up{job="node-exporter"}',
     "up_host": 'up{job="node-exporter",host="%s"}',
     "memory_available": 'node_memory_MemAvailable_bytes{host="%s"}',
+    "memory_total": 'node_memory_MemTotal_bytes{host="%s"}',
     "cpu_idle": 'avg(rate(node_cpu_seconds_total{mode="idle",host="%s"}[5m]))',
     "filesystem_avail": 'node_filesystem_avail_bytes{host="%s",fstype!~"tmpfs|overlay"}',
+    "filesystem_size": 'node_filesystem_size_bytes{host="%s",fstype!~"tmpfs|overlay"}',
+    "network_receive": 'sum(rate(node_network_receive_bytes_total{host="%s"}[5m]))',
+    "zfs_pool_online": "gamehendge_zfs_pool_online",
+    "zfs_pool_free": "gamehendge_zfs_pool_free_bytes",
+    "zfs_pool_size": "gamehendge_zfs_pool_size_bytes",
+    "qnap_volume_free": "gamehendge_qnap_volume_free_bytes",
+    "qnap_volume_size": "gamehendge_qnap_volume_size_bytes",
+    "qnap_volume_state": "gamehendge_qnap_volume_state",
+    "smart_health": "gamehendge_smart_health_passed",
+    "container_seen": "container_last_seen",
+    "ha_backup_state": (
+        'homeassistant_entity_available{entity="sensor.backup_backup_manager_state"}'
+    ),
+    "ha_backup_last": (
+        'homeassistant_entity_available{entity="sensor.backup_last_successful_automatic_backup"}'
+    ),
 }
 
 
@@ -40,7 +57,7 @@ class PrometheusClient:
             raise ProviderError(f"query {name} is not allow-listed", provider="prometheus")
         template = ALLOWED_QUERIES[name]
         if "%s" in template:
-            if not host or not host.replace("-", "").isalnum():
+            if not host or not host.replace("-", "").replace("_", "").isalnum():
                 raise ProviderError(
                     "host label is required and must be a simple identifier", provider="prometheus"
                 )
@@ -84,6 +101,35 @@ class PrometheusClient:
             )
         return QueryResult(name, True, stale, tuple(samples), f"{len(samples)} samples")
 
+    async def alerts(self) -> QueryResult:
+        url = f"{self.config.prometheus_url.rstrip('/')}/api/v1/alerts"
+        try:
+            response = await self._client.get(url)
+        except httpx.TimeoutException as exc:
+            raise ProviderTimeoutError("prometheus timed out", provider="prometheus") from exc
+        except httpx.ConnectError as exc:
+            raise ProviderUnavailableError(
+                "prometheus is unreachable", provider="prometheus"
+            ) from exc
+        if response.status_code >= 400:
+            raise ProviderError(f"prometheus HTTP {response.status_code}", provider="prometheus")
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            raise ProviderError(
+                "prometheus returned malformed JSON", provider="prometheus"
+            ) from exc
+        alerts = payload.get("data", {}).get("alerts", [])
+        samples = tuple(
+            {
+                "metric": item.get("labels", {}),
+                "timestamp": time.time(),
+                "value": item.get("state"),
+            }
+            for item in alerts
+        )
+        return QueryResult("alerts", True, False, samples, f"{len(samples)} alerts")
+
     async def health(self) -> bool:
         try:
             response = await self._client.get(f"{self.config.prometheus_url.rstrip('/')}/-/ready")
@@ -116,10 +162,55 @@ class MockPrometheusClient:
                 {"metric": {"host": host or "unknown"}, "timestamp": time.time(), "value": value},
             )
             return QueryResult(name, True, False, samples, "mock")
+        if name == "zfs_pool_online":
+            samples = (
+                {
+                    "metric": {"host": "mcgrupp", "pool": "icculus"},
+                    "timestamp": time.time(),
+                    "value": "1",
+                },
+            )
+            return QueryResult(name, True, False, samples, "mock")
+        if name == "zfs_pool_free":
+            samples = (
+                {
+                    "metric": {"host": "mcgrupp", "pool": "icculus"},
+                    "timestamp": time.time(),
+                    "value": "1000",
+                },
+            )
+            return QueryResult(name, True, False, samples, "mock")
+        if name == "qnap_volume_free":
+            samples = ({"metric": {"host": "tela"}, "timestamp": time.time(), "value": "2000"},)
+            return QueryResult(name, True, False, samples, "mock")
+        if name == "container_seen":
+            samples = (
+                {
+                    "metric": {"host": "bertha", "name": "grafana"},
+                    "timestamp": time.time(),
+                    "value": "1",
+                },
+                {
+                    "metric": {"host": "bertha", "name": "heimdall"},
+                    "timestamp": time.time(),
+                    "value": "1",
+                },
+            )
+            return QueryResult(name, True, False, samples, "mock")
+        if name in {"ha_backup_state", "ha_backup_last", "smart_health"}:
+            samples = (
+                {"metric": {"host": host or "mcgrupp"}, "timestamp": time.time(), "value": "1"},
+            )
+            return QueryResult(name, True, False, samples, "mock")
         samples = (
             {"metric": {"host": host or "bertha"}, "timestamp": time.time(), "value": "123"},
         )
         return QueryResult(name, True, False, samples, "mock")
+
+    async def alerts(self) -> QueryResult:
+        if not self.available:
+            return QueryResult("alerts", False, False, (), "mock prometheus unavailable")
+        return QueryResult("alerts", True, False, (), "mock")
 
     async def health(self) -> bool:
         return self.available

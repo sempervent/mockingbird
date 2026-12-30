@@ -54,12 +54,17 @@ nav:
       - Calibration: wakeword/calibration.md
       - Privacy: wakeword/privacy.md
       - Commissioning: wakeword/commissioning.md
+  - Gamehendge:
+      - Discovery: gamehendge/discovery.md
+      - Applications: gamehendge/applications.md
+      - Widgets: gamehendge/widgets.md
   - Observability: observability.md
   - Security: security.md
   - Troubleshooting: troubleshooting.md
   - Hardware: hardware.md
   - Commissioning: commissioning.md
   - Display commissioning: commissioning/display.md
+  - Kiosk runbook: commissioning/kiosk.md
   - Integration commissioning: commissioning/integrations.md
   - Roadmap: roadmap.md
   - AUDITUS contract: auditus.md
