@@ -1,0 +1,46 @@
+site_name: Mockingbird
+site_description: Voice-first ambient interface to Gamehendge
+docs_dir: docs
+site_dir: site
+theme:
+  name: material
+  palette:
+    scheme: slate
+    primary: teal
+  features:
+    - navigation.sections
+    - content.code.copy
+markdown_extensions:
+  - admonition
+  - toc:
+      permalink: true
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+nav:
+  - Home: index.md
+  - Architecture: architecture.md
+  - Installation: installation.md
+  - Configuration: configuration.md
+  - Development: development.md
+  - Providers: providers.md
+  - Audio: audio.md
+  - Observability: observability.md
+  - Security: security.md
+  - Troubleshooting: troubleshooting.md
+  - Hardware: hardware.md
+  - Roadmap: roadmap.md
+  - AUDITUS contract: auditus.md
+  - Decisions:
+      - Distributed inference: adr/0001-distributed-inference.md
+      - Provider abstractions: adr/0002-provider-abstractions.md
+      - Native versus container deployment: adr/0003-native-versus-container.md
+      - Audio capture and playback: adr/0004-audio-capture-playback.md
+      - Wake-word selection: adr/0005-wake-word.md
+      - Runtime state machine: adr/0006-state-machine.md
+      - Notification handling: adr/0007-notifications.md
+      - Authorization boundaries: adr/0008-authorization.md
+      - Data retention and privacy: adr/0009-privacy.md
+      - Repository structure deviations: adr/0010-structure-deviations.md

@@ -1,0 +1,55 @@
+# Gamehendge deployment example. AUDITUS is not assumed to exist yet.
+# Copy to /etc/mockingbird/mockingbird.toml and adjust as needed.
+
+[device]
+name = "mockingbird"
+site = "home"
+
+[audio]
+backend = "alsa"
+capture_device = "plughw:CARD=A21,DEV=0"
+playback_device = "plughw:CARD=vc4hdmi0,DEV=0"
+sample_rate = 16000
+channels = 1
+max_utterance_seconds = 20
+
+[stt]
+provider = "auditus"
+base_url = "http://pi-ai.gamehendge:8001/v1"
+model = "whisper-base"
+language = "en"
+timeout_seconds = 30
+
+[llm]
+provider = "ollama"
+base_url = "http://poster_nutbag.gamehendge:11434"
+model = "qwen2.5:7b"
+timeout_seconds = 120
+
+[tts]
+provider = "espeak"
+speed = 155
+
+[wakeword]
+provider = "disabled"
+
+[vad]
+provider = "energy"
+
+[monitoring]
+enabled = true
+prometheus_url = "http://bertha.gamehendge:9090"
+
+[privacy]
+retain_audio = false
+retain_transcripts = false
+retain_conversations = false
+
+[server]
+host = "127.0.0.1"
+port = 8080
+lan_exposure = false
+
+[runtime]
+demo_mode = false
+state_dir = "/var/lib/mockingbird"

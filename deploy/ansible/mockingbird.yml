@@ -1,0 +1,68 @@
+---
+- name: Provision the Mockingbird appliance
+  hosts: mockingbird
+  become: true
+  vars:
+    mockingbird_root: /opt/mockingbird
+    mockingbird_user: mockingbird
+  tasks:
+    - name: Install audio packages
+      ansible.builtin.apt:
+        name:
+          - alsa-utils
+          - espeak-ng
+          - ffmpeg
+        state: present
+        update_cache: true
+      when: ansible_facts.os_family == "Debian"
+
+    - name: Create service group
+      ansible.builtin.group:
+        name: "{{ mockingbird_user }}"
+        system: true
+
+    - name: Create service account
+      ansible.builtin.user:
+        name: "{{ mockingbird_user }}"
+        group: "{{ mockingbird_user }}"
+        groups:
+          - audio
+        append: true
+        system: true
+        create_home: false
+        shell: /usr/sbin/nologin
+
+    - name: Create directories
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: directory
+        owner: "{{ item.owner }}"
+        group: "{{ item.group }}"
+        mode: "{{ item.mode }}"
+      loop:
+        - { path: "{{ mockingbird_root }}", owner: "{{ mockingbird_user }}", group: "{{ mockingbird_user }}", mode: "0755" }
+        - { path: /etc/mockingbird, owner: root, group: "{{ mockingbird_user }}", mode: "0750" }
+        - { path: /var/lib/mockingbird, owner: "{{ mockingbird_user }}", group: "{{ mockingbird_user }}", mode: "0750" }
+
+    - name: Install example configuration if absent
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../config/mockingbird.example.toml"
+        dest: /etc/mockingbird/mockingbird.toml
+        owner: root
+        group: "{{ mockingbird_user }}"
+        mode: "0640"
+        force: false
+
+    - name: Install systemd unit
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../systemd/mockingbird.service"
+        dest: /etc/systemd/system/mockingbird.service
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Reload systemd
+
+  handlers:
+    - name: Reload systemd
+      ansible.builtin.systemd:
+        daemon_reload: true

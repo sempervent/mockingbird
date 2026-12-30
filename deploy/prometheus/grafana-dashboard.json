@@ -1,0 +1,25 @@
+{
+  "title": "Mockingbird",
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Appliance state",
+      "targets": [{ "expr": "mockingbird_state", "legendFormat": "state" }],
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 }
+    },
+    {
+      "type": "timeseries",
+      "title": "Provider availability",
+      "targets": [{ "expr": "mockingbird_provider_up", "legendFormat": "{{kind}} {{provider}}" }],
+      "gridPos": { "h": 8, "w": 12, "x": 6, "y": 0 }
+    },
+    {
+      "type": "timeseries",
+      "title": "Conversation latency",
+      "targets": [{ "expr": "histogram_quantile(0.95, sum by (le) (rate(mockingbird_conversation_duration_seconds_bucket[5m])))", "legendFormat": "p95" }],
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 }
+    }
+  ]
+}

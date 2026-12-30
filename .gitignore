@@ -1,0 +1,39 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+.pytest_cache/
+.ruff_cache/
+.ty_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+coverage.json
+.mypy_cache/
+
+# Virtual environments
+.venv
+.env
+.env.*
+
+# Documentation
+site/
+
+# Local runtime state and secrets
+*.wav
+!tests/fixtures/*.wav
+/var/
+/tmp-mockingbird/
+config/mockingbird.toml
+config/secrets/
+*.pem
+*.key
+
+# Editors
+.idea/
+.vscode/
+*.swp

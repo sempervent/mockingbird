@@ -1,0 +1,9 @@
+groups:
+  - name: mockingbird
+    rules:
+      - record: mockingbird:transcription_latency_p95
+        expr: histogram_quantile(0.95, sum by (le, provider) (rate(mockingbird_transcription_duration_seconds_bucket[5m])))
+      - record: mockingbird:llm_latency_p95
+        expr: histogram_quantile(0.95, sum by (le, provider) (rate(mockingbird_llm_duration_seconds_bucket[5m])))
+      - record: mockingbird:conversation_latency_p95
+        expr: histogram_quantile(0.95, sum by (le) (rate(mockingbird_conversation_duration_seconds_bucket[5m])))

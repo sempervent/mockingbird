@@ -1,0 +1,116 @@
+[project]
+name = "mockingbird"
+version = "0.1.0a1"
+description = "Voice-first ambient interface to Gamehendge"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.115.0",
+    "httpx>=0.28.0",
+    "numpy>=2.0.0",
+    "prometheus-client>=0.21.0",
+    "pydantic>=2.10.0",
+    "pydantic-settings>=2.7.0",
+    "python-multipart>=0.0.18",
+    "uvicorn>=0.34.0",
+]
+
+[project.optional-dependencies]
+sounddevice = ["sounddevice>=0.5.0"]
+cpu-stt = ["faster-whisper>=1.1.0"]
+silero = ["onnxruntime>=1.20.0"]
+wakeword = ["pyopen-wakeword>=1.1.0"]
+
+[project.scripts]
+mockingbird = "mockingbird.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "mkdocs>=1.6.0",
+    "mkdocs-material>=9.5.0",
+    "pre-commit>=4.0.0",
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.25.0",
+    "pytest-cov>=6.0.0",
+    "ruff>=0.9.0",
+    "ty>=0.0.1",
+]
+
+[tool.uv]
+default-groups = ["dev"]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+src = ["src", "tests"]
+extend-exclude = ["site"]
+
+[tool.ruff.lint]
+select = [
+    "E",
+    "F",
+    "I",
+    "B",
+    "UP",
+    "SIM",
+    "RUF",
+    "ASYNC",
+    "S",
+]
+ignore = [
+    "S101",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S108"]
+"scripts/**" = ["S"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["mockingbird"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.ty]
+environment = { python-version = "3.13" }
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+pythonpath = ["src"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = ["-m", "not hardware and not external"]
+markers = [
+    "hardware: requires physical audio devices",
+    "external: requires reachable Gamehendge inference or monitoring services",
+    "integration: exercises multiple Mockingbird components together",
+]
+filterwarnings = [
+    "ignore::DeprecationWarning",
+    "ignore::starlette.exceptions.StarletteDeprecationWarning",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["mockingbird"]
+omit = [
+    "src/mockingbird/ui/static/*",
+]
+
+[tool.coverage.report]
+fail_under = 80
+show_missing = true
+skip_covered = false
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+]
+
+[tool.coverage.html]
+directory = "htmlcov"

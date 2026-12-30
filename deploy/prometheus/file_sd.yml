@@ -1,0 +1,9 @@
+# Example file discovery for a future scrape of Mockingbird.
+# Do not apply this to Bertha automatically.
+
+- targets:
+    - mockingbird.gamehendge:8080
+  labels:
+    job: mockingbird
+    host: mockingbird
+    site: home

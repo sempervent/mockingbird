@@ -1,0 +1,4 @@
+[logging]
+level = "INFO"
+json_logs = true
+include_transcripts = false

@@ -1,0 +1,29 @@
+[Unit]
+Description=Mockingbird voice appliance
+After=network-online.target sound.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=mockingbird
+Group=mockingbird
+SupplementaryGroups=audio
+WorkingDirectory=/opt/mockingbird
+Environment=MOCKINGBIRD_CONFIG=/etc/mockingbird/mockingbird.toml
+ExecStart=/opt/mockingbird/.venv/bin/mockingbird serve
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=20
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/mockingbird
+ReadOnlyPaths=/etc/mockingbird
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=true
+MemoryDenyWriteExecute=false
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

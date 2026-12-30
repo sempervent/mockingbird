@@ -1,0 +1,26 @@
+services:
+  mockingbird:
+    build: .
+    image: mockingbird:0.1.0-alpha.1
+    container_name: mockingbird
+    user: "10001:10001"
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      MOCKINGBIRD_CONFIG: /etc/mockingbird/mockingbird.toml
+    volumes:
+      - ./config/mockingbird.mock.toml:/etc/mockingbird/mockingbird.toml:ro
+      - mockingbird-state:/var/lib/mockingbird
+    devices:
+      - /dev/snd:/dev/snd
+    group_add:
+      - audio
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+
+volumes:
+  mockingbird-state:

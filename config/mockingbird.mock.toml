@@ -1,0 +1,46 @@
+# Complete mock configuration. Works without network services or physical audio.
+
+[device]
+name = "mockingbird"
+site = "home"
+
+[audio]
+backend = "mock"
+capture_device = "mock"
+playback_device = "mock"
+sample_rate = 16000
+channels = 1
+max_utterance_seconds = 20
+
+[stt]
+provider = "mock"
+mock_text = "How is Gamehendge doing?"
+
+[llm]
+provider = "mock"
+mock_reply = "Gamehendge is reachable. I am Mockingbird."
+
+[tts]
+provider = "mock"
+
+[wakeword]
+provider = "disabled"
+
+[vad]
+provider = "energy"
+
+[monitoring]
+enabled = false
+prometheus_url = "http://bertha.gamehendge:9090"
+
+[privacy]
+retain_audio = false
+retain_transcripts = false
+retain_conversations = false
+
+[server]
+host = "127.0.0.1"
+port = 8080
+
+[runtime]
+demo_mode = true

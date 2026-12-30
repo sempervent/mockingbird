@@ -1,0 +1,7 @@
+# Example scrape config fragment. Do not modify production Prometheus from this repo.
+scrape_configs:
+  - job_name: mockingbird
+    metrics_path: /metrics
+    file_sd_configs:
+      - files:
+          - /etc/prometheus/file_sd/mockingbird.yml
