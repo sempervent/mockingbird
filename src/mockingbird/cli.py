@@ -56,6 +56,42 @@ def build_parser() -> argparse.ArgumentParser:
 
     simulate = sub.add_parser("simulate", help="Run one mock wake-to-idle conversation")
     simulate.add_argument("--file", type=Path, help="Optional WAV fixture")
+
+    wakeword = sub.add_parser("wakeword", help="Local wake-word diagnostics and offline evaluation")
+    wake_sub = wakeword.add_subparsers(dest="wakeword_command", required=True)
+    wake_sub.add_parser("doctor", help="Check local wake-word provider readiness")
+    wake_sub.add_parser("models", help="List configured wake-word model paths and keywords")
+    evaluate = wake_sub.add_parser("evaluate", help="Evaluate a WAV file with the local detector")
+    evaluate.add_argument("--file", type=Path, required=True, help="WAV file to evaluate")
+    evaluate.add_argument("--model", help="Override wakeword.model_path")
+    evaluate.add_argument("--keywords", help="Override wakeword.keywords_file")
+    evaluate.add_argument("--threshold", type=float, help="Override detection threshold")
+    evaluate.add_argument("--provider", help="Override wake-word provider")
+    bench = wake_sub.add_parser("benchmark", help="Measure offline or streaming detector cost")
+    bench.add_argument("--manifest", type=Path, help="Dataset manifest for offline evaluation")
+    bench.add_argument("--seconds", type=float, default=30.0, help="Streaming benchmark duration")
+    bench.add_argument("--split", default="validation")
+    bench.add_argument("--file", type=Path, help="Optional WAV used as the streaming source")
+    bench.add_argument(
+        "--realtime",
+        action="store_true",
+        help="Pace streaming frames at the audio clock for resource measurement",
+    )
+    calibrate = wake_sub.add_parser(
+        "calibrate", help="Sweep thresholds on the validation split only"
+    )
+    calibrate.add_argument("--manifest", type=Path, required=True)
+    calibrate.add_argument("--split", default="validation")
+    listen_wake = wake_sub.add_parser(
+        "listen",
+        help="Explicitly open the microphone for local wake-word listening",
+    )
+    listen_wake.add_argument(
+        "--converse",
+        action="store_true",
+        help="After activation, run the full conversation pipeline",
+    )
+    listen_wake.add_argument("--seconds", type=float, default=15.0)
     return parser
 
 
@@ -107,6 +143,8 @@ async def _dispatch(args: argparse.Namespace, settings: Any) -> int:
         return await cmd_benchmark(settings, iterations=args.iterations)
     if command == "simulate":
         return await cmd_simulate(settings, wav_path=args.file)
+    if command == "wakeword":
+        return await cmd_wakeword(args, settings)
     print(f"unknown command: {command}", file=sys.stderr)
     return 2
 
@@ -308,4 +346,239 @@ async def cmd_simulate(settings: Any, wav_path: Path | None) -> int:
         )
         return 0 if snap.state == "IDLE" else 1
     finally:
+        await appliance.stop()
+
+
+async def cmd_wakeword(args: argparse.Namespace, settings: Any) -> int:
+    from mockingbird.providers.wakeword.base import build_wakeword
+    from mockingbird.wakeword.evaluate import evaluate_wav
+    from mockingbird.wakeword.harness import evaluate_manifest, threshold_sweep
+
+    command = args.wakeword_command
+    if command == "doctor":
+        provider = build_wakeword(settings.wakeword)
+        health = provider.health()
+        print(f"provider: {health.name}")
+        print(f"enabled: {settings.wakeword.enabled}")
+        print(f"available: {health.available}")
+        print(f"detail: {health.detail}")
+        print(f"model_path: {settings.wakeword.model_path}")
+        print(f"keywords_file: {settings.wakeword.keywords_file}")
+        print("audio remains local; this command does not open the microphone")
+        closer = getattr(provider, "close", None)
+        if callable(closer):
+            closer()
+        return 0 if health.available or settings.wakeword.provider == "disabled" else 1
+    if command == "models":
+        print(
+            json.dumps(
+                {
+                    "provider": settings.wakeword.provider,
+                    "enabled": settings.wakeword.enabled,
+                    "phrase": settings.wakeword.phrase,
+                    "model_path": settings.wakeword.model_path,
+                    "keywords_file": settings.wakeword.keywords_file,
+                    "threshold": settings.wakeword.threshold,
+                    "keywords_score": settings.wakeword.keywords_score,
+                    "bundled_keywords": [
+                        "config/keywords/mockingbird.txt",
+                        "config/keywords/hey-mockingbird.txt",
+                        "config/keywords/mockingbird-both.txt",
+                        "config/keywords/hey-jarvis.txt",
+                    ],
+                },
+                indent=2,
+            )
+        )
+        return 0
+    if command == "evaluate":
+        if args.model:
+            settings.wakeword.model_path = args.model
+        if args.keywords:
+            settings.wakeword.keywords_file = args.keywords
+        if args.threshold is not None:
+            settings.wakeword.threshold = args.threshold
+        if args.provider:
+            settings.wakeword.provider = args.provider
+        report = evaluate_wav(settings, args.file)
+        print(json.dumps(report, indent=2))
+        return 0 if report["health"]["available"] else 1
+    if command == "benchmark":
+        if args.manifest:
+            report = evaluate_manifest(settings, args.manifest, split=args.split)
+            summary = {key: value for key, value in report.items() if key != "items"}
+            print(json.dumps(summary, indent=2))
+            return 0
+        return await cmd_wakeword_stream_benchmark(
+            settings,
+            seconds=args.seconds,
+            wav_path=args.file,
+            realtime=args.realtime,
+        )
+    if command == "calibrate":
+        if args.split == "test":
+            print("refusing to calibrate against the held-out test split", file=sys.stderr)
+            return 2
+        report = threshold_sweep(settings, args.manifest, split=args.split)
+        print(json.dumps(report, indent=2))
+        return 0
+    if command == "listen":
+        return await cmd_wakeword_listen(settings, converse=args.converse, seconds=args.seconds)
+    print(f"unknown wakeword command: {command}", file=sys.stderr)
+    return 2
+
+
+def _current_rss_mib() -> float:
+    status = Path("/proc/self/status")
+    if status.is_file():
+        for line in status.read_text(encoding="utf-8").splitlines():
+            if line.startswith("VmRSS:"):
+                parts = line.split()
+                return float(parts[1]) / 1024.0
+    import resource
+
+    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0
+
+
+async def cmd_wakeword_stream_benchmark(
+    settings: Any,
+    *,
+    seconds: float,
+    wav_path: Path | None = None,
+    realtime: bool = False,
+) -> int:
+    import os
+    import resource
+
+    from mockingbird.audio.wav import load_wav, silence
+    from mockingbird.providers.wakeword.base import build_wakeword
+    from mockingbird.wakeword.evaluate import OFFLINE_WAV_MAX_BYTES, frames_from_buffer
+
+    provider = build_wakeword(settings.wakeword)
+    frame_ms = settings.wakeword.detector_frame_ms
+    if wav_path is not None:
+        buffer = load_wav(wav_path, max_bytes=OFFLINE_WAV_MAX_BYTES)
+        duration = buffer.duration_seconds
+        source = str(wav_path)
+    else:
+        duration = max(1.0, seconds)
+        buffer = silence(duration)
+        source = "silence"
+    frames = frames_from_buffer(buffer, frame_ms)
+    rss_before = _current_rss_mib()
+    rss_samples = [rss_before]
+    cpu0 = os.times()
+    wall0 = time.perf_counter()
+    detections = 0
+    infer: list[float] = []
+    reset = getattr(provider, "reset", None)
+    if callable(reset):
+        reset()
+    frame_period = frame_ms / 1000.0
+    next_deadline = time.perf_counter()
+    for index, frame in enumerate(frames):
+        started = time.perf_counter()
+        event = provider.process(frame)
+        infer.append(time.perf_counter() - started)
+        if event.detected:
+            detections += 1
+            if callable(reset):
+                reset()
+        if index % 100 == 0:
+            rss_samples.append(_current_rss_mib())
+        if realtime:
+            next_deadline += frame_period
+            delay = next_deadline - time.perf_counter()
+            if delay > 0:
+                await asyncio.sleep(delay)
+    wall = time.perf_counter() - wall0
+    cpu1 = os.times()
+    cpu_seconds = (cpu1.user + cpu1.system) - (cpu0.user + cpu0.system)
+    cores = os.cpu_count() or 1
+    rss_after = _current_rss_mib()
+    rss_peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0
+    rss_samples.append(rss_after)
+    report = {
+        "provider": provider.name,
+        "source": source,
+        "realtime": realtime,
+        "duration_seconds": duration,
+        "frames": len(frames),
+        "detections": detections,
+        "processing_seconds": wall,
+        "real_time_factor": wall / duration if duration else 0.0,
+        "mean_frame_latency_seconds": (sum(infer) / len(infer)) if infer else 0.0,
+        "max_frame_latency_seconds": max(infer) if infer else 0.0,
+        "cpu_percent_one_core": (cpu_seconds / wall) * 100.0 if wall else 0.0,
+        "cpu_percent_host": ((cpu_seconds / wall) * 100.0 / cores) if wall else 0.0,
+        "host_cores": cores,
+        "rss_mib_before": rss_before,
+        "rss_mib_after": rss_after,
+        "rss_mib_peak": rss_peak,
+        "rss_mib_max_sample": max(rss_samples),
+        "rss_mib_growth": rss_after - rss_before,
+        "health": provider.health().detail,
+        "note": (
+            "Streaming resource benchmark; not physical microphone acceptance. "
+            "CPU percent of one core is process CPU time divided by wall time."
+        ),
+    }
+    print(json.dumps(report, indent=2))
+    available = provider.health().available or settings.wakeword.provider == "disabled"
+    closer = getattr(provider, "close", None)
+    if callable(closer):
+        closer()
+    return 0 if available else 1
+
+
+async def cmd_wakeword_listen(settings: Any, *, converse: bool, seconds: float) -> int:
+    from mockingbird.providers.wakeword.base import build_wakeword, wakeword_enabled
+
+    if settings.audio.backend == "alsa":
+        print("MICROPHONE CAPTURE IS ACTIVE. Audio stays on this device.")
+        print("Wake-word processing is local. Ambient audio is not transmitted.")
+    else:
+        print("Mock audio backend; physical microphone is not opened.")
+    if not converse:
+        print("Full conversation is disabled. Use --converse to submit audio after activation.")
+    provider = build_wakeword(settings.wakeword)
+    health = provider.health()
+    if not health.available:
+        print(f"detector unavailable: {health.detail}", file=sys.stderr)
+        return 1
+    appliance = Appliance(settings)
+    await appliance.start()
+    try:
+        await appliance.capture.start_stream(frame_ms=settings.vad.frame_ms)
+        deadline = time.monotonic() + max(1.0, seconds)
+        detected = False
+        while time.monotonic() < deadline:
+            frame = await appliance.capture.read_frame(frame_ms=settings.vad.frame_ms)
+            event = provider.process(frame)
+            if event.detected:
+                detected = True
+                print(
+                    json.dumps(
+                        {
+                            "detected": True,
+                            "phrase": event.phrase,
+                            "confidence": event.confidence,
+                            "metadata": event.metadata,
+                        }
+                    )
+                )
+                if converse:
+                    if not wakeword_enabled(settings.wakeword):
+                        print("wake word is not enabled in configuration", file=sys.stderr)
+                        return 2
+                    await appliance.run_conversation(trigger="wakeword")
+                break
+        if not detected:
+            print(json.dumps({"detected": False}))
+        return 0
+    finally:
+        await appliance.capture.close()
+        closer = getattr(provider, "close", None)
+        if callable(closer):
+            closer()
         await appliance.stop()

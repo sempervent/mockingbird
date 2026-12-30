@@ -32,6 +32,16 @@ speed = 155
 
 [wakeword]
 provider = "disabled"
+enabled = false
+phrase = "mockingbird"
+threshold = 0.1
+keywords_score = 4.0
+cooldown_seconds = 2.0
+preroll_ms = 1000
+post_playback_cooldown_ms = 500
+use_int8 = false
+num_trailing_blanks = 8
+eval_trailing_silence_ms = 800
 
 [vad]
 provider = "energy"

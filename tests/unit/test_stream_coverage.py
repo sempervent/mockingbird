@@ -141,6 +141,7 @@ async def test_runtime_views_and_alsa_conversation(monkeypatch: pytest.MonkeyPat
 async def test_idle_loop_muted_and_error() -> None:
     settings = mock_settings()
     settings.wakeword.provider = "mock"
+    settings.wakeword.enabled = True
     appliance = Appliance(settings)
     await appliance.start()
     appliance.mute()
@@ -148,11 +149,10 @@ async def test_idle_loop_muted_and_error() -> None:
     await asyncio.sleep(0.08)
     appliance.unmute()
 
-    async def broken_frames(**kwargs):  # type: ignore[no-untyped-def]
+    async def broken_read_frame(**kwargs):  # type: ignore[no-untyped-def]
         raise AudioError("stream failed")
-        yield tone(0.03)
 
-    appliance.capture.frames = broken_frames  # type: ignore[method-assign]
+    appliance.capture.read_frame = broken_read_frame  # type: ignore[method-assign]
     await asyncio.sleep(0.08)
     await appliance.stop()
     assert appliance.last_error

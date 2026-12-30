@@ -28,6 +28,10 @@ site/
 !tests/fixtures/*.wav
 /var/
 /tmp-mockingbird/
+/models/
+*.onnx
+*.tflite
+*.tar.bz2
 config/mockingbird.toml
 config/secrets/
 *.pem

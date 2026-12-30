@@ -17,7 +17,7 @@ Status of this milestone:
 | Physical capture and playback | Unverified |
 | Spoken appliance conversation | Unverified |
 | Hailo inference | Blocked on later `pi-ai` work |
-| Custom wake word | Unimplemented |
+| Custom wake word | Local sherpa-onnx path implemented; physical acceptance open |
 | License | Operator decision |
 
 ## Next milestone
@@ -47,7 +47,7 @@ Hardware acceptance on the Mockingbird Pi. Follow
 
 - Native Hailo Whisper inference not yet verified
 - AUDITUS HTTP service not yet deployed
-- Custom Mockingbird wake word not yet trained
+- Physical Mockingbird wake-word acceptance not yet completed
 - Physical audio recording and playback not yet accepted as a complete
   appliance conversation
 - Hermes integration API not yet established

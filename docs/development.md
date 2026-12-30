@@ -58,6 +58,7 @@ Hardware and external tests are skipped in ordinary CI.
 uv sync --extra cpu-stt
 uv sync --extra silero
 uv sync --extra wakeword
+uv sync --extra sherpa
 uv sync --extra sounddevice
 ```
 

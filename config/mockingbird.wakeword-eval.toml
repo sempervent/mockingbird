@@ -1,0 +1,32 @@
+# Offline evaluation configuration. Does not open the microphone.
+
+[audio]
+backend = "mock"
+
+[stt]
+provider = "mock"
+
+[llm]
+provider = "mock"
+
+[tts]
+provider = "mock"
+
+[wakeword]
+provider = "sherpa-onnx"
+enabled = false
+phrase = "mockingbird"
+model_path = "var/wakeword/models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
+keywords_file = "config/keywords/mockingbird-both.txt"
+threshold = 0.1
+keywords_score = 4.0
+cooldown_seconds = 2.0
+preroll_ms = 1000
+post_playback_cooldown_ms = 500
+use_int8 = false
+num_threads = 1
+num_trailing_blanks = 8
+eval_trailing_silence_ms = 800
+
+[monitoring]
+enabled = false

@@ -20,6 +20,7 @@ sounddevice = ["sounddevice>=0.5.0"]
 cpu-stt = ["faster-whisper>=1.1.0"]
 silero = ["onnxruntime>=1.20.0"]
 wakeword = ["pyopen-wakeword>=1.1.0"]
+sherpa = ["sherpa-onnx>=1.10.0"]
 
 [project.scripts]
 mockingbird = "mockingbird.cli:main"
@@ -84,11 +85,12 @@ testpaths = ["tests"]
 pythonpath = ["src"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-addopts = ["-m", "not hardware and not external"]
+addopts = ["-m", "not hardware and not external and not wakeword_model"]
 markers = [
     "hardware: requires physical audio devices",
     "external: requires reachable Gamehendge inference or monitoring services",
     "integration: exercises multiple Mockingbird components together",
+    "wakeword_model: requires a local sherpa-onnx model and optional extra",
 ]
 filterwarnings = [
     "ignore::DeprecationWarning",

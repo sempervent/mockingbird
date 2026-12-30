@@ -97,6 +97,7 @@ def create_app(settings: Settings, appliance: Appliance) -> FastAPI:
             "demo_mode": snap.demo_mode,
             "notifications": snap.notifications,
             "listening": snap.listening,
+            "wake_status": snap.wake_status,
         }
 
     @app.get("/api/v1/events", dependencies=[Depends(read_dep)])
@@ -116,6 +117,7 @@ def create_app(settings: Settings, appliance: Appliance) -> FastAPI:
                     "last_error": snap.last_error,
                     "demo_mode": snap.demo_mode,
                     "listening": snap.listening,
+                    "wake_status": snap.wake_status,
                     "notifications": snap.notifications,
                 }
                 yield f"data: {json.dumps(payload)}\n\n".encode()

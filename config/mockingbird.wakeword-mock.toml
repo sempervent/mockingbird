@@ -1,0 +1,29 @@
+# Mock wake-word configuration. No microphone or model files required.
+
+[audio]
+backend = "mock"
+
+[stt]
+provider = "mock"
+
+[llm]
+provider = "mock"
+
+[tts]
+provider = "mock"
+
+[wakeword]
+provider = "mock"
+enabled = true
+phrase = "mockingbird"
+threshold = 0.5
+cooldown_seconds = 2.0
+preroll_ms = 1000
+post_playback_cooldown_ms = 500
+
+[runtime]
+demo_mode = true
+idle_listen = true
+
+[monitoring]
+enabled = false

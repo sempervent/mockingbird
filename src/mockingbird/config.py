@@ -120,11 +120,92 @@ class TtsConfig(BaseModel):
 
 class WakeWordConfig(BaseModel):
     provider: ProviderName = "disabled"
+    enabled: bool = False
     phrase: str = "hey jarvis"
     model_path: str | None = None
+    keywords_file: str | None = None
     threshold: float = 0.5
+    keywords_score: float = 1.5
     cooldown_seconds: float = 2.0
     energy_threshold: float = 1800.0
+    preroll_ms: int = 1000
+    post_playback_cooldown_ms: int = 500
+    detector_frame_ms: int = 30
+    buffer_seconds: float = 5.0
+    num_threads: int = 1
+    use_int8: bool = True
+    num_trailing_blanks: int = 8
+    eval_trailing_silence_ms: int = 800
+
+    @field_validator("threshold")
+    @classmethod
+    def _threshold(cls, value: float) -> float:
+        if value < 0:
+            raise ValueError("threshold must be non-negative")
+        return value
+
+    @field_validator("keywords_score")
+    @classmethod
+    def _keywords_score(cls, value: float) -> float:
+        if value < 0:
+            raise ValueError("keywords_score must be non-negative")
+        return value
+
+    @field_validator("cooldown_seconds")
+    @classmethod
+    def _cooldown(cls, value: float) -> float:
+        if value < 0:
+            raise ValueError("cooldown_seconds must be non-negative")
+        return value
+
+    @field_validator("preroll_ms")
+    @classmethod
+    def _preroll(cls, value: int) -> int:
+        if value < 0 or value > 5000:
+            raise ValueError("preroll_ms must be between 0 and 5000")
+        return value
+
+    @field_validator("post_playback_cooldown_ms")
+    @classmethod
+    def _post_playback(cls, value: int) -> int:
+        if value < 0 or value > 10000:
+            raise ValueError("post_playback_cooldown_ms must be between 0 and 10000")
+        return value
+
+    @field_validator("detector_frame_ms")
+    @classmethod
+    def _detector_frame(cls, value: int) -> int:
+        if value < 10 or value > 100:
+            raise ValueError("detector_frame_ms must be between 10 and 100")
+        return value
+
+    @field_validator("buffer_seconds")
+    @classmethod
+    def _buffer_seconds(cls, value: float) -> float:
+        if value <= 0 or value > 5.0:
+            raise ValueError("buffer_seconds must be between 0 and 5")
+        return value
+
+    @field_validator("num_threads")
+    @classmethod
+    def _num_threads(cls, value: int) -> int:
+        if value < 1 or value > 4:
+            raise ValueError("num_threads must be between 1 and 4")
+        return value
+
+    @field_validator("num_trailing_blanks")
+    @classmethod
+    def _trailing_blanks(cls, value: int) -> int:
+        if value < 0 or value > 16:
+            raise ValueError("num_trailing_blanks must be between 0 and 16")
+        return value
+
+    @field_validator("eval_trailing_silence_ms")
+    @classmethod
+    def _eval_trailing_silence(cls, value: int) -> int:
+        if value < 0 or value > 3000:
+            raise ValueError("eval_trailing_silence_ms must be between 0 and 3000")
+        return value
 
 
 class VadConfig(BaseModel):

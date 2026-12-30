@@ -4,6 +4,7 @@ const date = document.getElementById("date");
 const stateEl = document.getElementById("state");
 const muteEl = document.getElementById("mute");
 const listenEl = document.getElementById("listen");
+const wakeEl = document.getElementById("wake");
 const demoEl = document.getElementById("demo");
 const transcriptEl = document.getElementById("transcript");
 const responseEl = document.getElementById("response");
@@ -24,6 +25,18 @@ function render(snapshot) {
   muteEl.hidden = !snapshot.muted;
   listenEl.hidden = !snapshot.listening;
   demoEl.hidden = !snapshot.demo_mode;
+  const wakeLabels = {
+    disabled: "Wake detector disabled",
+    loading: "Wake detector loading",
+    listening: "Listening for activation",
+    detected: "Wake phrase detected",
+    recording: "Recording command",
+    suppressed: "Wake detector suppressed",
+    muted: "Microphone muted",
+    error: "Wake detector error",
+  };
+  const wakeStatus = snapshot.wake_status || (snapshot.muted ? "muted" : "disabled");
+  wakeEl.textContent = wakeLabels[wakeStatus] || wakeStatus;
   transcriptEl.textContent = snapshot.transcript || "Waiting.";
   responseEl.textContent = snapshot.response || "Idle.";
   const rms = Number(snapshot.audio_rms || 0);

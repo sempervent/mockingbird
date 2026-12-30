@@ -62,9 +62,11 @@ installed on the Pi by default.
 | `mock` | Deterministic test trigger |
 | `energy` | Loudness trigger; not lexical wake-word recognition |
 | `openwakeword` | Optional `pyopen-wakeword` extra for an existing phrase |
+| `sherpa-onnx` | Local keyword spotting for configured English phrases |
 
-A custom "Mockingbird" wake word has not been trained. Do not claim that phrase
-works.
+The default remains `disabled`. sherpa-onnx can be configured for
+"Mockingbird" with a keyword file. Physical microphone acceptance is a
+separate commissioning step. See [wakeword/index.md](wakeword/index.md).
 
 ## Fallbacks
 

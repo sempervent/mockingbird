@@ -35,8 +35,10 @@ Temporary WAV files are deleted after playback.
 
 ## Privacy
 
-Wake-word frames are processed locally and are not retained. Microphone
-recordings are discarded unless `privacy.retain_audio` is enabled.
+Wake-word frames are processed locally and are not retained. A bounded
+pre-roll ring buffer holds at most five seconds of PCM and is cleared on
+mute or stop. Microphone recordings are discarded unless
+`privacy.retain_audio` is enabled. See [wakeword/privacy.md](wakeword/privacy.md).
 
 ## Half-duplex
 

@@ -59,6 +59,6 @@ Document, do not conceal:
 
 - Hailo Whisper inference is unverified.
 - AUDITUS is not deployed.
-- A custom Mockingbird wake word is untrained.
+- Physical Mockingbird wake-word acceptance is outstanding.
 - Physical audio acceptance is separate from simulated acceptance.
 - Hermes and BUTTER contracts are not established.

@@ -1,0 +1,20 @@
+# Custom Mockingbird keyword configuration.
+# enabled remains false until the operator accepts the detector.
+
+[wakeword]
+provider = "sherpa-onnx"
+enabled = false
+phrase = "mockingbird"
+model_path = "var/wakeword/models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
+keywords_file = "config/keywords/mockingbird-both.txt"
+threshold = 0.1
+keywords_score = 4.0
+cooldown_seconds = 2.0
+preroll_ms = 1000
+post_playback_cooldown_ms = 500
+detector_frame_ms = 30
+buffer_seconds = 5.0
+use_int8 = false
+num_threads = 1
+num_trailing_blanks = 8
+eval_trailing_silence_ms = 800

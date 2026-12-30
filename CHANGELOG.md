@@ -14,6 +14,8 @@ Provisional software milestone. This is not physical appliance acceptance.
 - Ambient web UI, metrics, notifications, and read-only Prometheus queries
 - Native and container deployment definitions
 - Independent statement and branch coverage gates
+- Local sherpa-onnx wake-word provider, offline evaluator, and calibration
+  harness; production wake detection remains disabled
 
 ### Simulated and verified
 
@@ -35,6 +37,6 @@ Provisional software milestone. This is not physical appliance acceptance.
 
 - AUDITUS is not deployed
 - Native Hailo Whisper inference is unverified
-- A custom Mockingbird wake word is untrained
+- Physical Mockingbird wake-word acceptance is outstanding
 - Physical audio acceptance is outstanding
 - Licensing remains an owner decision

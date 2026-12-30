@@ -40,7 +40,7 @@ async def test_mock_frames_and_default_utterance() -> None:
 @pytest.mark.asyncio
 async def test_idle_loop_wakeword_runs_conversation() -> None:
     settings = mock_settings()
-    settings.wakeword = WakeWordConfig(provider="mock")
+    settings.wakeword = WakeWordConfig(provider="mock", enabled=True)
     settings.runtime.idle_listen = True
     registry = build_registry(settings)
     appliance = Appliance(settings, registry=registry)

@@ -11,10 +11,11 @@ from typing import Any
 from uuid import uuid4
 
 from mockingbird.audio.analysis import analyze
-from mockingbird.audio.buffer import AudioBuffer
+from mockingbird.audio.buffer import AudioBuffer, concat_buffers
 from mockingbird.audio.capture import AlsaCapture, CaptureAdapter, build_capture
 from mockingbird.audio.devices import list_devices
 from mockingbird.audio.playback import PlaybackAdapter, build_playback
+from mockingbird.audio.ring import FrameAssembler, RingBuffer
 from mockingbird.audio.wav import decode_wav_bytes, tone
 from mockingbird.cancel import CancelToken
 from mockingbird.config import Settings
@@ -41,6 +42,7 @@ from mockingbird.logging import get_logger, log_event
 from mockingbird.metrics.registry import Metrics
 from mockingbird.providers.registry import ProviderRegistry, build_registry
 from mockingbird.providers.types import ChatResult, TranscriptionResult
+from mockingbird.providers.wakeword.base import wakeword_enabled
 from mockingbird.runtime.state import ApplianceState, StateMachine
 
 LOGGER = get_logger("runtime")
@@ -59,6 +61,7 @@ class RuntimeSnapshot:
     demo_mode: bool
     notifications: int
     listening: bool = False
+    wake_status: str = "disabled"
     updated_at: float = field(default_factory=time.time)
 
 
@@ -106,6 +109,16 @@ class Appliance:
         self.history: list[dict[str, str]] = []
         self._idle_task: asyncio.Task[None] | None = None
         self.listening_indicator = False
+        self.wake_status = "disabled"
+        self._ring = RingBuffer(settings.wakeword.buffer_seconds)
+        frame_bytes = max(
+            2,
+            int(settings.audio.sample_rate * settings.wakeword.detector_frame_ms / 1000.0) * 2,
+        )
+        self._assembler = FrameAssembler(frame_bytes)
+        self._suppress_until = 0.0
+        self._preroll: AudioBuffer | None = None
+        self._keep_capture = False
 
     @property
     def state(self) -> ApplianceState:
@@ -130,6 +143,7 @@ class Appliance:
             demo_mode=self.settings.runtime.demo_mode,
             notifications=self.notifications.depth(),
             listening=self.listening_indicator,
+            wake_status=self.wake_status,
         )
 
     async def start(self) -> None:
@@ -145,6 +159,14 @@ class Appliance:
             self._transition(ApplianceState.DEGRADED)
         else:
             self._transition(ApplianceState.IDLE)
+        if self.muted:
+            self.wake_status = "muted"
+        elif not wakeword_enabled(self.settings.wakeword):
+            self.wake_status = "disabled"
+        elif not self.provider_status.get("wakeword", {}).get("available", False):
+            self.wake_status = "error"
+        else:
+            self.wake_status = "listening"
         log_event(LOGGER, "runtime_started", outcome=self.state.value)
 
     async def stop(self) -> None:
@@ -161,6 +183,13 @@ class Appliance:
             self._idle_task = None
         await self.playback.stop()
         await self.capture.close()
+        self._ring.clear()
+        self._assembler.clear()
+        closer = getattr(self.registry.wakeword, "close", None)
+        if callable(closer):
+            closer()
+        self.wake_status = "disabled"
+        self.metrics.wakeword_active.set(0)
         await self.registry.aclose()
         closer = getattr(self.prometheus, "aclose", None)
         if closer is not None:
@@ -186,6 +215,10 @@ class Appliance:
             self.metrics.provider_up.labels(kind=kind, provider=health.name).set(
                 1 if health.available else 0
             )
+            if kind == "wakeword":
+                self.metrics.wakeword_model_ready.labels(provider=health.name).set(
+                    1 if health.available else 0
+                )
         prometheus_up = await self.prometheus.health()
         monitoring_name = (
             "mock" if isinstance(self.prometheus, MockPrometheusClient) else "prometheus"
@@ -207,6 +240,12 @@ class Appliance:
 
     def mute(self) -> None:
         self.muted = True
+        self._ring.clear()
+        self._assembler.clear()
+        self._preroll = None
+        self.wake_status = "muted"
+        self.metrics.wakeword_active.set(0)
+        self.metrics.audio_buffer_duration.set(0)
         if self.machine.can_transition(ApplianceState.MUTED):
             self._transition(ApplianceState.MUTED)
         log_event(LOGGER, "microphone_muted", outcome="ok")
@@ -231,6 +270,7 @@ class Appliance:
         *,
         wav_path: Path | None = None,
         trigger: str = "cli",
+        preroll: AudioBuffer | None = None,
     ) -> RuntimeSnapshot:
         if self.muted:
             raise AudioError("microphone is muted")
@@ -244,7 +284,13 @@ class Appliance:
             )
             try:
                 await asyncio.wait_for(
-                    self._run_conversation_body(capture, trigger, correlation),
+                    self._run_conversation_body(
+                        capture,
+                        trigger,
+                        correlation,
+                        preroll=preroll,
+                        from_file=wav_path is not None,
+                    ),
                     timeout=self.settings.runtime.conversation_timeout_seconds,
                 )
             except TimeoutError:
@@ -263,6 +309,8 @@ class Appliance:
         capture: CaptureAdapter,
         trigger: str,
         correlation: str,
+        preroll: AudioBuffer | None = None,
+        from_file: bool = False,
     ) -> None:
         started = time.perf_counter()
         try:
@@ -274,22 +322,28 @@ class Appliance:
                 raise AudioError("microphone is muted")
             self._transition(ApplianceState.LISTENING)
             self.listening_indicator = True
+            self.wake_status = "recording"
             log_event(LOGGER, "listen_started", correlation_id=correlation, trigger=trigger)
             if trigger in {"wakeword", "ptt"}:
                 await self._play_listen_indicator()
-            if isinstance(capture, AlsaCapture):
+            keep_stream = bool(self._keep_capture and capture.stream_active and not from_file)
+            if isinstance(capture, AlsaCapture) or keep_stream:
                 audio = await capture.record_utterance(
                     max_seconds=self.settings.audio.max_utterance_seconds,
                     vad=self.registry.vad,
                     capture_timeout_seconds=self.settings.audio.capture_timeout_seconds,
                     frame_ms=self.settings.vad.frame_ms,
                     cancel=self.cancel,
+                    preroll=preroll,
+                    keep_stream=keep_stream,
                 )
             else:
                 audio = await capture.record(
                     max_seconds=self.settings.audio.max_utterance_seconds,
                     cancel=self.cancel,
                 )
+                if preroll is not None and preroll.pcm:
+                    audio = concat_buffers([preroll, audio])
             stats = analyze(
                 audio,
                 silence_rms_threshold=self.settings.audio.silence_rms_threshold,
@@ -331,6 +385,8 @@ class Appliance:
             log_event(LOGGER, "conversation_failed", outcome="error", error=str(exc))
             await self._degrade_and_recover(str(exc))
         finally:
+            self._keep_capture = False
+            self._preroll = None
             self.metrics.queue_depth.labels(queue="notifications").set(self.notifications.depth())
 
     async def simulate(self) -> RuntimeSnapshot:
@@ -488,6 +544,13 @@ class Appliance:
         except OSError as exc:
             self.metrics.audio_errors_total.labels(operation="playback").inc()
             raise AudioError(f"playback device is unavailable: {exc}") from exc
+        cooldown = self.settings.wakeword.post_playback_cooldown_ms / 1000.0
+        self._suppress_until = time.monotonic() + cooldown
+        reset = getattr(self.registry.wakeword, "reset", None)
+        if callable(reset):
+            reset()
+        self._ring.clear()
+        self._assembler.clear()
 
     async def _degrade_and_recover(self, reason: str) -> None:
         self.last_error = reason
@@ -510,50 +573,122 @@ class Appliance:
         while not self._stop.is_set():
             try:
                 await self._drain_notifications()
-                if (
-                    self.muted
-                    or self._lock.locked()
-                    or (self.settings.runtime.half_duplex and self.playback.playing)
-                    or not self.settings.runtime.idle_listen
-                    or self.registry.wakeword.name == "disabled"
-                ):
+                if self.muted:
+                    if self.capture.stream_active:
+                        await self.capture.close()
+                    self._ring.clear()
+                    self._assembler.clear()
+                    self.wake_status = "muted"
+                    self.metrics.wakeword_active.set(0)
+                    self.metrics.audio_buffer_duration.set(0)
                     await asyncio.sleep(0.05)
                     continue
-                async for frame in self.capture.frames(
-                    frame_ms=self.settings.vad.frame_ms,
-                    cancel=None,
+                if (
+                    self._lock.locked()
+                    or not self.settings.runtime.idle_listen
+                    or not wakeword_enabled(self.settings.wakeword)
+                    or self.state not in {ApplianceState.IDLE, ApplianceState.DEGRADED}
                 ):
-                    if self._stop.is_set() or self.muted or self._lock.locked():
-                        break
-                    if self.settings.runtime.half_duplex and self.playback.playing:
-                        break
-                    stats = analyze(
-                        frame,
-                        silence_rms_threshold=self.settings.audio.silence_rms_threshold,
-                        clipping_peak_threshold=self.settings.audio.clipping_peak_threshold,
+                    self.metrics.wakeword_active.set(0)
+                    if not wakeword_enabled(self.settings.wakeword):
+                        self.wake_status = "disabled"
+                    elif self.state == ApplianceState.LISTENING:
+                        self.wake_status = "recording"
+                    else:
+                        self.wake_status = "suppressed"
+                    await asyncio.sleep(0.05)
+                    continue
+                if not self.capture.stream_active:
+                    await self.capture.start_stream(frame_ms=self.settings.vad.frame_ms)
+                frame = await self.capture.read_frame(frame_ms=self.settings.vad.frame_ms)
+                self._ring.push(frame.pcm)
+                self.metrics.audio_buffer_duration.set(self._ring.duration_seconds)
+                stats = analyze(
+                    frame,
+                    silence_rms_threshold=self.settings.audio.silence_rms_threshold,
+                    clipping_peak_threshold=self.settings.audio.clipping_peak_threshold,
+                )
+                self.audio_rms = stats.rms
+                suppressed_reason = self._suppression_reason()
+                if suppressed_reason is not None:
+                    self.wake_status = "suppressed"
+                    self.metrics.wakeword_active.set(0)
+                    self.metrics.wakeword_suppressed_total.labels(reason=suppressed_reason).inc()
+                    continue
+                self.wake_status = "listening"
+                self.metrics.wakeword_active.set(1)
+                detected_event = None
+                for chunk in self._assembler.push(frame.pcm):
+                    detector_frame = AudioBuffer(pcm=chunk, sample_rate=frame.sample_rate)
+                    started = time.perf_counter()
+                    event = self.registry.wakeword.process(detector_frame)
+                    self.metrics.wakeword_frames_total.labels(
+                        provider=self.registry.wakeword.name
+                    ).inc()
+                    self.metrics.wakeword_inference_duration.labels(
+                        provider=self.registry.wakeword.name
+                    ).observe(time.perf_counter() - started)
+                    score = event.confidence
+                    if score is None:
+                        score = 1.0 if event.detected else 0.0
+                    self.metrics.wakeword_score.labels(provider=self.registry.wakeword.name).set(
+                        float(score)
                     )
-                    self.audio_rms = stats.rms
-                    event = self.registry.wakeword.process(frame)
-                    if event.detected:
-                        self.metrics.wakeword_total.labels(
-                            provider=self.registry.wakeword.name,
-                            outcome="detected",
+                    if event.metadata.get("error"):
+                        self.metrics.wakeword_errors_total.labels(
+                            provider=self.registry.wakeword.name
                         ).inc()
-                        log_event(
-                            LOGGER,
-                            "wakeword_detected",
-                            provider=self.registry.wakeword.name,
-                            outcome="detected",
-                        )
-                        await self.capture.close()
-                        await self.run_conversation(trigger="wakeword")
+                        self.wake_status = "error"
+                    if event.metadata.get("suppressed"):
+                        self.metrics.wakeword_suppressed_total.labels(reason="cooldown").inc()
+                    if event.detected:
+                        detected_event = event
                         break
+                if detected_event is None:
+                    continue
+                self.wake_status = "detected"
+                self.metrics.wakeword_total.labels(
+                    provider=self.registry.wakeword.name,
+                    outcome="detected",
+                ).inc()
+                self.metrics.wakeword_detections_total.labels(
+                    provider=self.registry.wakeword.name
+                ).inc()
+                log_event(
+                    LOGGER,
+                    "wakeword_detected",
+                    provider=self.registry.wakeword.name,
+                    outcome="detected",
+                )
+                preroll = self._ring.tail(self.settings.wakeword.preroll_ms)
+                self._preroll = preroll
+                self._keep_capture = True
+                reset = getattr(self.registry.wakeword, "reset", None)
+                if callable(reset):
+                    reset()
+                self._suppress_until = time.monotonic() + self.settings.wakeword.cooldown_seconds
+                await self.run_conversation(trigger="wakeword", preroll=preroll)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
                 self.last_error = str(exc)
+                self.wake_status = "error"
+                self.metrics.wakeword_errors_total.labels(
+                    provider=self.registry.wakeword.name
+                ).inc()
                 log_event(LOGGER, "idle_loop_error", outcome="error", error=str(exc))
                 await asyncio.sleep(0.5)
+
+    def _suppression_reason(self) -> str | None:
+        if self.muted:
+            return "mute"
+        if self.settings.runtime.half_duplex and self.playback.playing:
+            return "playback"
+        if time.monotonic() < self._suppress_until:
+            return "cooldown"
+        if self.state not in {ApplianceState.IDLE, ApplianceState.DEGRADED}:
+            return "state"
+        return None
 
     async def _drain_notifications(self) -> None:
         if self.snapshot().conversation_active or self._lock.locked():

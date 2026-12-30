@@ -28,7 +28,8 @@ providers, without a microphone, speakers, GPU, Hailo, or network services.
 separate and requires operator commissioning on the Raspberry Pi.
 
 The mock pipeline is simulated and verified. Physical audio, AUDITUS, Hailo,
-and a custom wake word remain outstanding.
+and physical wake-word acceptance remain outstanding. Local sherpa-onnx
+keyword spotting is documented in [wakeword/index.md](wakeword/index.md).
 
 See [hardware.md](hardware.md), [commissioning.md](commissioning.md), and
 [roadmap.md](roadmap.md).

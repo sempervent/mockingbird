@@ -14,6 +14,15 @@ import numpy as np
 from mockingbird.audio.buffer import AudioBuffer
 from mockingbird.config import WakeWordConfig
 from mockingbird.providers.types import ProviderHealth, WakeEvent
+from mockingbird.providers.wakeword.sherpa import SherpaOnnxWakeWord
+
+_OPENWAKEWORD_MODELS = {
+    "okay nabu": "OKAY_NABU",
+    "hey jarvis": "HEY_JARVIS",
+    "hey mycroft": "HEY_MYCROFT",
+    "alexa": "ALEXA",
+    "hey rhasspy": "HEY_RHASSPY",
+}
 
 
 class DisabledWakeWord:
@@ -21,6 +30,12 @@ class DisabledWakeWord:
 
     def process(self, frame: AudioBuffer) -> WakeEvent:
         return WakeEvent(detected=False)
+
+    def reset(self) -> None:
+        return None
+
+    def close(self) -> None:
+        return None
 
     def health(self) -> ProviderHealth:
         return ProviderHealth(self.name, True, "wake word disabled; use push-to-talk or CLI")
@@ -39,6 +54,12 @@ class MockWakeWord:
         return WakeEvent(
             detected=detected, phrase="mockingbird-test", confidence=1.0 if detected else 0.0
         )
+
+    def reset(self) -> None:
+        self._seen = 0
+
+    def close(self) -> None:
+        return None
 
     def health(self) -> ProviderHealth:
         return ProviderHealth(self.name, True, "mock wake word ready")
@@ -62,6 +83,12 @@ class EnergyWakeWord:
             )
         return WakeEvent(detected=False, confidence=0.0)
 
+    def reset(self) -> None:
+        self._last_fire = 0.0
+
+    def close(self) -> None:
+        return None
+
     def health(self) -> ProviderHealth:
         return ProviderHealth(
             self.name, True, "energy trigger ready; this is not a trained wake word"
@@ -74,7 +101,9 @@ class OpenWakeWordProvider:
     def __init__(self, config: WakeWordConfig) -> None:
         self.config = config
         self._engine = None
+        self._features = None
         self._error = "pyopen-wakeword is not installed"
+        self._last_fire = 0.0
         try:
             import importlib
 
@@ -83,19 +112,23 @@ class OpenWakeWordProvider:
             OpenWakeWord = module.OpenWakeWord
             OpenWakeWordFeatures = module.OpenWakeWordFeatures
 
-            model = Model.HEY_JARVIS if hasattr(Model, "HEY_JARVIS") else None
+            model_key = _OPENWAKEWORD_MODELS.get(config.phrase.strip().lower(), "HEY_JARVIS")
+            model = getattr(Model, model_key, None)
             if model is None:
                 self._error = "requested openWakeWord model is unavailable"
             else:
-                self._features = OpenWakeWordFeatures()
+                if hasattr(OpenWakeWordFeatures, "from_builtin"):
+                    self._features = OpenWakeWordFeatures.from_builtin()
+                else:
+                    self._features = OpenWakeWordFeatures()
                 self._engine = OpenWakeWord.from_builtin(model)
                 self._error = ""
         except Exception as exc:
             self._error = str(exc)
 
     def process(self, frame: AudioBuffer) -> WakeEvent:
-        if self._engine is None:
-            return WakeEvent(detected=False)
+        if self._engine is None or self._features is None:
+            return WakeEvent(detected=False, metadata={"error": self._error})
         detected = False
         confidence = 0.0
         try:
@@ -104,10 +137,40 @@ class OpenWakeWordProvider:
                     confidence = max(confidence, float(probability))
                     if probability >= self.config.threshold:
                         detected = True
-        except Exception:
-            return WakeEvent(detected=False)
+        except Exception as exc:
+            return WakeEvent(detected=False, metadata={"error": str(exc)})
+        now = time.monotonic()
+        if detected and (now - self._last_fire) < self.config.cooldown_seconds:
+            return WakeEvent(
+                detected=False,
+                phrase=self.config.phrase,
+                confidence=confidence,
+                metadata={"suppressed": "cooldown", "score_kind": "probability"},
+            )
+        if detected:
+            self._last_fire = now
         phrase = self.config.phrase if detected else None
-        return WakeEvent(detected=detected, phrase=phrase, confidence=confidence)
+        return WakeEvent(
+            detected=detected,
+            phrase=phrase,
+            confidence=confidence,
+            metadata={"score_kind": "probability"},
+        )
+
+    def reset(self) -> None:
+        self._last_fire = 0.0
+        for engine in (self._features, self._engine):
+            reset = getattr(engine, "reset", None)
+            if callable(reset):
+                reset()
+
+    def close(self) -> None:
+        for engine in (self._features, self._engine):
+            closer = getattr(engine, "close", None)
+            if callable(closer):
+                closer()
+        self._features = None
+        self._engine = None
 
     def health(self) -> ProviderHealth:
         if self._engine is None:
@@ -119,9 +182,16 @@ class OpenWakeWordProvider:
         )
 
 
-def build_wakeword(
-    config: WakeWordConfig,
-) -> DisabledWakeWord | MockWakeWord | EnergyWakeWord | OpenWakeWordProvider:
+WakeWordProvider = (
+    DisabledWakeWord | MockWakeWord | EnergyWakeWord | OpenWakeWordProvider | SherpaOnnxWakeWord
+)
+
+
+def wakeword_enabled(config: WakeWordConfig) -> bool:
+    return bool(config.enabled) and config.provider != "disabled"
+
+
+def build_wakeword(config: WakeWordConfig) -> WakeWordProvider:
     if config.provider == "mock":
         return MockWakeWord()
     if config.provider == "energy":
@@ -130,4 +200,6 @@ def build_wakeword(
         )
     if config.provider in {"openwakeword", "pyopen-wakeword"}:
         return OpenWakeWordProvider(config)
+    if config.provider in {"sherpa", "sherpa-onnx", "sherpa_onnx"}:
+        return SherpaOnnxWakeWord(config)
     return DisabledWakeWord()

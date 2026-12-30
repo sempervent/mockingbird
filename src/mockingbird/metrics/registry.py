@@ -19,6 +19,58 @@ class Metrics:
             ["provider", "outcome"],
             registry=self.registry,
         )
+        self.wakeword_detections_total = Counter(
+            "mockingbird_wakeword_detections_total",
+            "Wake-word detection events",
+            ["provider"],
+            registry=self.registry,
+        )
+        self.wakeword_frames_total = Counter(
+            "mockingbird_wakeword_frames_total",
+            "Wake-word frames processed",
+            ["provider"],
+            registry=self.registry,
+        )
+        self.wakeword_errors_total = Counter(
+            "mockingbird_wakeword_errors_total",
+            "Wake-word detector errors",
+            ["provider"],
+            registry=self.registry,
+        )
+        self.wakeword_inference_duration = Histogram(
+            "mockingbird_wakeword_inference_duration_seconds",
+            "Wake-word inference latency",
+            ["provider"],
+            registry=self.registry,
+        )
+        self.wakeword_active = Gauge(
+            "mockingbird_wakeword_active",
+            "Wake-word detector currently processing audio",
+            registry=self.registry,
+        )
+        self.wakeword_model_ready = Gauge(
+            "mockingbird_wakeword_model_ready",
+            "Wake-word model readiness",
+            ["provider"],
+            registry=self.registry,
+        )
+        self.wakeword_score = Gauge(
+            "mockingbird_wakeword_score",
+            "Last wake-word score or binary hit indicator",
+            ["provider"],
+            registry=self.registry,
+        )
+        self.wakeword_suppressed_total = Counter(
+            "mockingbird_wakeword_suppressed_total",
+            "Wake-word detections suppressed by mute, playback, or cooldown",
+            ["reason"],
+            registry=self.registry,
+        )
+        self.audio_buffer_duration = Gauge(
+            "mockingbird_audio_buffer_duration_seconds",
+            "Duration of audio held in the local pre-roll buffer",
+            registry=self.registry,
+        )
         self.transcription_total = Counter(
             "mockingbird_transcription_total",
             "Transcription attempts",

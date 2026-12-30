@@ -23,10 +23,7 @@ from mockingbird.providers.tts.http import HttpSpeechSynthesizer
 from mockingbird.providers.tts.mock import MockSpeechSynthesizer
 from mockingbird.providers.vad.energy import EnergyVad, MockVad, SileroVad, build_vad
 from mockingbird.providers.wakeword.base import (
-    DisabledWakeWord,
-    EnergyWakeWord,
-    MockWakeWord,
-    OpenWakeWordProvider,
+    WakeWordProvider,
     build_wakeword,
 )
 
@@ -37,7 +34,7 @@ class ProviderRegistry:
     llm: LanguageModel
     tts: SpeechSynthesizer
     vad: EnergyVad | SileroVad | MockVad
-    wakeword: DisabledWakeWord | MockWakeWord | EnergyWakeWord | OpenWakeWordProvider
+    wakeword: WakeWordProvider
     stt_fallback: SpeechToText | None = None
     llm_fallback: LanguageModel | None = None
     tts_fallback: SpeechSynthesizer | None = None
@@ -56,6 +53,9 @@ class ProviderRegistry:
             closer = getattr(provider, "aclose", None)
             if closer is not None:
                 await closer()
+        closer = getattr(self.wakeword, "close", None)
+        if callable(closer):
+            closer()
 
 
 def build_stt(settings: Settings, name: str | None = None) -> SpeechToText:

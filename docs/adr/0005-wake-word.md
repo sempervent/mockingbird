@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted
+Superseded by [ADR 0011](0011-local-wakeword.md) for engine selection.
+The default remains disabled.
 
 ## Context
 

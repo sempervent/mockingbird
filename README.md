@@ -153,7 +153,7 @@ acceptance.
 | Spoken appliance conversation | Not physically verified |
 | AUDITUS HTTP service | Unimplemented; not deployed |
 | Native Hailo Whisper inference | Unverified |
-| Custom "Mockingbird" wake word | Unimplemented |
+| Custom "Mockingbird" wake word | Local sherpa-onnx keyword spotting implemented; physical acceptance open |
 | Hermes integration | Unimplemented |
 | BUTTER API | Unverified |
 | Mac Studio inference | Not present |

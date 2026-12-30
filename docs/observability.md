@@ -15,6 +15,15 @@ provider can be healthy and not ready to listen.
 ## Metrics
 
 - `mockingbird_wakeword_total`
+- `mockingbird_wakeword_detections_total`
+- `mockingbird_wakeword_frames_total`
+- `mockingbird_wakeword_errors_total`
+- `mockingbird_wakeword_inference_duration_seconds`
+- `mockingbird_wakeword_active`
+- `mockingbird_wakeword_model_ready`
+- `mockingbird_wakeword_score`
+- `mockingbird_wakeword_suppressed_total`
+- `mockingbird_audio_buffer_duration_seconds`
 - `mockingbird_transcription_total`
 - `mockingbird_transcription_duration_seconds`
 - `mockingbird_llm_requests_total`

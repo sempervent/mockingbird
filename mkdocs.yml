@@ -27,6 +27,14 @@ nav:
   - Development: development.md
   - Providers: providers.md
   - Audio: audio.md
+  - Wake word:
+      - Overview: wakeword/index.md
+      - Engine evaluation: wakeword/engine-evaluation.md
+      - Training: wakeword/training.md
+      - Evaluation: wakeword/evaluation.md
+      - Calibration: wakeword/calibration.md
+      - Privacy: wakeword/privacy.md
+      - Commissioning: wakeword/commissioning.md
   - Observability: observability.md
   - Security: security.md
   - Troubleshooting: troubleshooting.md
@@ -45,3 +53,4 @@ nav:
       - Authorization boundaries: adr/0008-authorization.md
       - Data retention and privacy: adr/0009-privacy.md
       - Repository structure deviations: adr/0010-structure-deviations.md
+      - Local sherpa-onnx wake word: adr/0011-local-wakeword.md

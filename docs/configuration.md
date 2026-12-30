@@ -36,6 +36,13 @@ provider as unavailable.
 The default bind is `127.0.0.1:8080`. A non-localhost bind requires
 `server.lan_exposure = true` and authentication tokens.
 
+## Wake word
+
+The default provider is `disabled` and `enabled` is false. Optional fields
+include `model_path`, `keywords_file`, `threshold`, `keywords_score`,
+`cooldown_seconds`, `preroll_ms`, `post_playback_cooldown_ms`,
+`num_trailing_blanks`, and `eval_trailing_silence_ms`.
+
 ## Privacy defaults
 
 ```toml
