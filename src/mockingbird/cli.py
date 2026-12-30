@@ -67,8 +67,6 @@ def main(argv: list[str] | None = None) -> int:
         overrides.setdefault("logging", {})["level"] = args.log_level
     if getattr(args, "host", None):
         overrides.setdefault("server", {})["host"] = args.host
-        if args.host not in {"127.0.0.1", "::1", "localhost"}:
-            overrides["server"]["lan_exposure"] = True
     if getattr(args, "port", None):
         overrides.setdefault("server", {})["port"] = args.port
     if getattr(args, "provider", None):
@@ -291,7 +289,20 @@ async def cmd_simulate(settings: Any, wav_path: Path | None) -> int:
         snap = await appliance.run_conversation(wav_path=wav_path, trigger="simulate")
         print(
             json.dumps(
-                {"state": snap.state, "transcript": snap.transcript, "response": snap.response},
+                {
+                    "state": snap.state,
+                    "transcript": snap.transcript,
+                    "response": snap.response,
+                    "simulated": True,
+                    "demo_mode": snap.demo_mode,
+                    "providers": {
+                        "stt": settings.stt.provider,
+                        "llm": settings.llm.provider,
+                        "tts": settings.tts.provider,
+                        "audio": settings.audio.backend,
+                        "monitoring": "mock" if not settings.monitoring.enabled else "prometheus",
+                    },
+                },
                 indent=2,
             )
         )

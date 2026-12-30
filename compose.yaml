@@ -9,6 +9,12 @@ services:
       - "127.0.0.1:8080:8080"
     environment:
       MOCKINGBIRD_CONFIG: /etc/mockingbird/mockingbird.toml
+      # The container must bind all interfaces for published ports to work.
+      # Host publishing remains localhost-only. LAN exposure requires tokens.
+      MOCKINGBIRD_SERVER__HOST: "0.0.0.0"
+      MOCKINGBIRD_SERVER__LAN_EXPOSURE: "true"
+      # MOCKINGBIRD_SERVER__ADMIN_TOKEN and MOCKINGBIRD_SERVER__READ_TOKEN
+      # must be supplied by the operator. Do not commit token values.
     volumes:
       - ./config/mockingbird.mock.toml:/etc/mockingbird/mockingbird.toml:ro
       - mockingbird-state:/var/lib/mockingbird

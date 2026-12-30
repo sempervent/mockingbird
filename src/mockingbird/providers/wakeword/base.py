@@ -1,4 +1,8 @@
-"""Wake-word detection providers."""
+"""Local wake and sound-trigger providers.
+
+The energy provider is a loudness trigger. It is not lexical wake-word
+recognition and must not be described as recognizing a spoken phrase.
+"""
 
 from __future__ import annotations
 

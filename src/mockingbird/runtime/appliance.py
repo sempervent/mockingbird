@@ -187,12 +187,19 @@ class Appliance:
                 1 if health.available else 0
             )
         prometheus_up = await self.prometheus.health()
+        monitoring_name = (
+            "mock" if isinstance(self.prometheus, MockPrometheusClient) else "prometheus"
+        )
+        if monitoring_name == "mock":
+            detail = "simulated telemetry" if prometheus_up else "simulated telemetry unavailable"
+        else:
+            detail = "ready" if prometheus_up else "unavailable"
         status["prometheus"] = {
-            "provider": "prometheus",
+            "provider": monitoring_name,
             "available": prometheus_up,
-            "detail": "ready" if prometheus_up else "unavailable",
+            "detail": detail,
         }
-        self.metrics.provider_up.labels(kind="monitoring", provider="prometheus").set(
+        self.metrics.provider_up.labels(kind="monitoring", provider=monitoring_name).set(
             1 if prometheus_up else 0
         )
         self.provider_status = status
@@ -445,7 +452,10 @@ class Appliance:
             result = await self.prometheus.query(query_name, intent.host)
         except ProviderError:
             return "I cannot reach Gamehendge telemetry right now."
-        return speak_intent(intent, result)
+        spoken = speak_intent(intent, result)
+        if result.detail == "mock" or self.settings.runtime.demo_mode:
+            return "Simulated telemetry: " + spoken
+        return spoken
 
     async def _speak(self, text: str) -> None:
         self._transition(ApplianceState.SPEAKING)

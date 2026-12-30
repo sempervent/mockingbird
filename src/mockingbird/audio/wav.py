@@ -37,6 +37,8 @@ def wav_bytes(buffer: AudioBuffer) -> bytes:
 
 
 def load_wav(path: Path, *, max_bytes: int | None = None) -> AudioBuffer:
+    if path.suffix.lower() != ".wav":
+        raise AudioFormatError(f"audio file must use a .wav suffix: {path}")
     if not path.is_file():
         raise AudioFormatError(f"audio file not found: {path}")
     payload = path.read_bytes()

@@ -16,3 +16,27 @@ jobs:
         run: docker buildx bake --print
       - name: Build amd64 image
         run: docker buildx bake mockingbird --set "*.platform=linux/amd64"
+
+  definitions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+      - name: Parse configuration examples
+        run: |
+          uv run python - <<'PY'
+          import tomllib
+          from pathlib import Path
+          for path in Path("config").glob("*.toml"):
+              tomllib.loads(path.read_text())
+              print(f"parsed {path}")
+          compose = Path("compose.yaml").read_text()
+          assert "privileged: true" not in compose
+          bake = Path("docker-bake.hcl").read_text()
+          assert "linux/amd64" in bake and "linux/arm64" in bake
+          unit = Path("deploy/systemd/mockingbird.service").read_text()
+          for required in ("User=mockingbird", "WorkingDirectory=/opt/mockingbird", "ExecStart="):
+              assert required in unit
+          PY

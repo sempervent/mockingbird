@@ -13,7 +13,8 @@ typecheck:
 	uv run ty check
 
 test:
-	uv run pytest --cov=mockingbird --cov-branch --cov-report=term-missing
+	uv run pytest --cov=mockingbird --cov-branch --cov-report=term-missing --cov-report=json
+	uv run python scripts/check_coverage.py coverage.json
 
 docs:
 	uv run mkdocs build --strict

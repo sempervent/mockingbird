@@ -38,8 +38,17 @@ def create_app(settings: Settings, appliance: Appliance) -> FastAPI:
     @app.middleware("http")
     async def limit_request_size(request: Request, call_next):  # type: ignore[no-untyped-def]
         length = request.headers.get("content-length")
-        if length and int(length) > settings.server.max_request_bytes:
-            return JSONResponse({"detail": "request too large"}, status_code=413)
+        if length:
+            try:
+                declared = int(length)
+            except ValueError:
+                return JSONResponse({"detail": "invalid content-length"}, status_code=400)
+            if declared > settings.server.max_request_bytes:
+                return JSONResponse({"detail": "request too large"}, status_code=413)
+        if request.method in {"POST", "PUT", "PATCH"}:
+            body = await request.body()
+            if len(body) > settings.server.max_request_bytes:
+                return JSONResponse({"detail": "request too large"}, status_code=413)
         if request.url.path.startswith("/api/"):
             client = request.client.host if request.client else "unknown"
             if not limiter.allow(client):
@@ -90,7 +99,7 @@ def create_app(settings: Settings, appliance: Appliance) -> FastAPI:
             "listening": snap.listening,
         }
 
-    @app.get("/api/v1/events")
+    @app.get("/api/v1/events", dependencies=[Depends(read_dep)])
     async def events(request: Request) -> StreamingResponse:
         async def generate() -> AsyncIterator[bytes]:
             while True:

@@ -58,7 +58,7 @@ def test_env_and_cli_branches(monkeypatch: pytest.MonkeyPatch) -> None:
                 "18081",
             ]
         )
-        == 0
+        == 2
     )
 
 
